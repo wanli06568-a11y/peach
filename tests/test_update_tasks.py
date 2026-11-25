@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -14,6 +15,7 @@ from unittest.mock import patch
 from peach import desktop_installer, job_recovery, settings_file, update_tasks
 from peach.jobs import BackgroundJob
 from peach.task_runs import TaskRunStore, stamp
+from peach.user_messages import UserValueError
 from support.ledger import fresh_ledger
 
 
@@ -495,9 +497,170 @@ class UpdateTaskTests(unittest.TestCase):
         calls = []
         def fail(body):
             calls.append(body)
-            raise ValueError('影片已移出馆藏')
+            raise UserValueError('errors.libraryProcessing.notInLibrary')
         with self.assertLogs('peach.job_recovery', level='WARNING'):
             self.assertEqual(job_recovery.resume(self.db, {'library-processing': fail}), [])
         self.assertEqual(job_recovery.read(self.db, 'library-processing')['status'], 'blocked')
         self.assertEqual(job_recovery.resume(self.db, {'library-processing': fail}), [])
         self.assertEqual(len(calls), 1)
+
+
+class RecoveryServiceCadenceTests(unittest.TestCase):
+    """恢复服务有事才接回：安装中不接，预约撤下立即接，没人通知的情况由低频兜底接。"""
+
+    def setUp(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from peach import web_job_recovery
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.db = Path(temporary.name).resolve() / 'database/ledger.db'
+        self.db.parent.mkdir()
+        self.restored = []
+        patcher = patch.object(web_job_recovery, 'restore',
+                               side_effect=lambda contract, track=None: self.restored.append(time.monotonic()))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.module = web_job_recovery
+        self.service = web_job_recovery.RecoveryService(
+            SimpleNamespace(db_path=self.db, followups=Mock()), available=True)
+        self.addCleanup(self.service.stop)
+
+    def wait_for(self, predicate, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate():
+                return True
+            time.sleep(.02)
+        return predicate()
+
+    def test_stop_waits_for_a_stuck_recovery_only_up_to_its_deadline(self):
+        """关停时在途接回卡住：最多等 `timeout` 秒，记下各线程停在哪，不把关停挂住。"""
+        import threading
+        stuck, release = threading.Event(), threading.Event()
+        self.service.start()
+        self.addCleanup(release.set)
+        self.service.scheduler.add_job(lambda: (stuck.set(), release.wait(30)))
+        self.assertTrue(stuck.wait(5))
+        with patch('peach.error_reporting.local_event') as event:
+            started = time.monotonic()
+            self.assertFalse(self.service.stop(timeout=.5))
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual(event.call_args.args[0], 'job-recovery-stop-timeout')
+        self.assertIn('stacks', event.call_args.kwargs)
+
+    def test_stop_finishes_dispatching_a_one_shot_before_shutting_down(self):
+        from apscheduler.schedulers.base import STATE_RUNNING
+        removing, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        remove_job = self.service.scheduler.remove_job
+        failures = []
+
+        def remove(job_id, jobstore=None):
+            if job_id == 'closing-once':
+                removing.set()
+                release.wait(5)
+            return remove_job(job_id, jobstore)
+
+        with patch.object(self.service.scheduler, 'remove_job', side_effect=remove), \
+                patch('threading.excepthook', side_effect=failures.append):
+            self.service.start()
+            self.service.scheduler.add_job(lambda: None, id='closing-once')
+            self.assertTrue(removing.wait(5))
+            closer = threading.Thread(target=self.service.stop)
+            closer.start()
+            try:
+                self.assertTrue(self.wait_for(lambda: self.service.scheduler.state != STATE_RUNNING))
+            finally:
+                release.set()
+                closer.join(5)
+            self.assertFalse(closer.is_alive())
+            self.assertEqual([str(error.exc_value) for error in failures], [])
+
+    def test_an_idle_service_does_not_restore_between_events(self):
+        self.service.start()
+        time.sleep(.5)
+        self.assertEqual(self.restored, [])
+        self.assertEqual(self.module.FALLBACK_SECONDS, 30)
+
+    def test_installation_holds_recovery_and_its_release_restores_at_once(self):
+        token = update_tasks.reserve(self.db)
+        self.service.start()
+        self.service.tick()
+        self.assertEqual(self.restored, [])
+        released = time.monotonic()
+        update_tasks.release(self.db, token)
+        self.assertTrue(self.wait_for(lambda: self.restored, timeout=2))
+        self.assertLess(self.restored[0] - released, 1)
+        self.assertIsNone(self.service.scheduler.get_job(self.module.AWAIT_RELEASE_JOB))
+
+    def test_a_reservation_released_by_another_process_is_noticed_while_waiting_for_it(self):
+        path = update_tasks.state_for(self.db) / 'install.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'pid': os.getpid(), 'token': 'other'}), encoding='utf-8')
+        with patch.object(self.module, 'RELEASE_POLL_SECONDS', .1):
+            self.service.start()
+            self.assertIsNotNone(self.service.scheduler.get_job(self.module.AWAIT_RELEASE_JOB))
+            time.sleep(.3)
+            self.assertEqual(self.restored, [])
+            # 安装助手在另一个进程里撤下预约，本进程收不到事件。
+            path.unlink()
+            self.assertTrue(self.wait_for(lambda: self.restored, timeout=2))
+        self.assertIsNone(self.service.scheduler.get_job(self.module.AWAIT_RELEASE_JOB))
+
+    def test_a_dead_worker_is_resumed_by_the_fallback_without_any_event(self):
+        with patch.object(self.module, 'FALLBACK_SECONDS', .3):
+            self.service.start()
+            self.assertTrue(self.wait_for(lambda: len(self.restored) >= 2, timeout=3))
+
+    def test_a_recovery_stuck_past_the_limit_is_left_behind_and_later_rounds_skip_only_its_task(self):
+        """一轮接回卡在某个任务上太久（#144 报的 tick 卡死后每次都被跳过）：放下那一轮，后面照常接回，
+        只是先不碰卡住的那个任务；那一轮自己回来后，那个任务恢复接回。"""
+        entered, release = threading.Event(), threading.Event()
+        rounds = []
+
+        def restore(contract, track=None, skip=()):
+            rounds.append(tuple(skip))
+            if len(rounds) == 1:
+                def stuck(_body):
+                    entered.set()
+                    release.wait(5)
+                track('library-processing', stuck)({})
+
+        self.addCleanup(release.set)
+        with patch.object(self.module, 'restore', side_effect=restore),                 patch('peach.error_reporting.local_event') as event:
+            self.service.start()
+            worker = threading.Thread(target=self.service.tick, daemon=True)
+            worker.start()
+            self.assertTrue(entered.wait(5))
+            self.service.watch(now=time.monotonic() + self.module.ABANDON_SECONDS + 1)
+            self.assertEqual(event.call_args.args[0], 'job-recovery-abandoned')
+            self.assertEqual(event.call_args.kwargs['step'], 'library-processing')
+            self.assertTrue(self.wait_for(lambda: len(rounds) >= 2, timeout=3), '放下之后马上另起一轮')
+            self.assertEqual(rounds[1], ('library-processing',))
+            self.assertIsNotNone(self.service.scheduler.get_job(self.service._fallback_job))
+            self.assertIsNone(self.service.scheduler.get_job(self.module.FALLBACK_JOB), '兜底定时换了一个')
+            release.set()
+            worker.join(5)
+            self.service.tick()
+        self.assertEqual(rounds[-1], (), '卡住的那一轮回来后不再跳过那个任务')
+
+    def test_events_during_a_running_recovery_cause_one_more_round(self):
+        entered, release = threading.Event(), threading.Event()
+        calls = []
+
+        def slow(contract, track=None):
+            calls.append(1)
+            if len(calls) == 1:
+                entered.set()
+                release.wait(5)
+
+        with patch.object(self.module, 'restore', side_effect=slow):
+            worker = threading.Thread(target=self.service.tick)
+            worker.start()
+            self.assertTrue(entered.wait(5))
+            self.service.tick()
+            self.service.tick()
+            release.set()
+            worker.join(5)
+        self.assertEqual(len(calls), 2)

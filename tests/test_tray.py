@@ -44,6 +44,9 @@ from unittest import mock
 from peach.sync import SyncPlan
 from peach.versioning import UpdateResult, VersionSnapshot
 from peach.windows_update import PendingWindowsUpdate, WindowsUpdatePreparation
+from peach.settings_file import SettingsFileError
+from peach.user_messages import UserValueError
+from support.processes import finishes_within, grandchild_alive, hanging_program, kill_grandchild
 
 
 class Response:
@@ -87,6 +90,23 @@ class TrayTests(unittest.TestCase):
     @unittest.skipUnless(
         os.name == "nt", "macOS 走 build_macos_service_specs，不发布 LAN 地址"
     )
+    def test_windows_https_listens_dual_stack_and_pins_only_the_published_ipv4(self):
+        """HTTPS 监听所有网卡才收得到 IPv6；`--mdns-address` 只钉 A 记录与健康检查地址。"""
+        with tempfile.TemporaryDirectory() as directory:
+            tls_dir = Path(directory)
+            for name in ("peach-local-ca.crt", "peach.crt", "peach.key"):
+                (tls_dir / name).write_text("test-only", encoding="utf-8")
+            specs = {spec.name: spec for spec in build_service_specs(lan_address="192.0.2.10",
+                                                                     tls_dir=tls_dir)}
+        command = specs["https"].command
+        self.assertEqual(command[command.index("--host") + 1], "0.0.0.0")
+        self.assertEqual(command[command.index("--mdns-address") + 1], "192.0.2.10")
+        self.assertNotIn("--ipv4-only", command)
+        self.assertEqual(specs["https"].health_url, "https://192.0.2.10/healthz")
+
+    @unittest.skipUnless(
+        os.name == "nt", "macOS 走 build_macos_service_specs，不发布 LAN 地址"
+    )
     def test_windows_service_address_uses_the_current_route_when_not_configured(self):
         with tempfile.TemporaryDirectory() as directory:
             tls_dir = Path(directory)
@@ -126,6 +146,30 @@ class TrayTests(unittest.TestCase):
     def test_hidpi_prefers_per_monitor_v2(self, set_context):
         set_context.return_value = True
         self.assertEqual(enable_hidpi(), "per-monitor-v2")
+
+    @patch("peach.tray.ctypes.WinDLL", create=True)
+    @patch("peach.tray.sys.getwindowsversion", create=True)
+    def test_menu_theme_opts_in_without_forcing_dark(self, windows_version, load_dll):
+        from peach import tray
+
+        windows_version.return_value.build = 18362
+        with patch.object(tray.sys, "platform", "win32"):
+            tray.enable_windows_menu_theme()
+
+        load_dll.assert_called_once_with("uxtheme.dll")
+        load_dll.return_value.__getitem__.assert_called_once_with(135)
+        load_dll.return_value.__getitem__.return_value.assert_called_once_with(1)
+
+    @patch("peach.tray.ctypes.WinDLL", create=True)
+    @patch("peach.tray.sys.getwindowsversion", create=True)
+    def test_menu_theme_skips_the_legacy_ordinal(self, windows_version, load_dll):
+        from peach import tray
+
+        windows_version.return_value.build = 17763
+        with patch.object(tray.sys, "platform", "win32"):
+            tray.enable_windows_menu_theme()
+
+        load_dll.assert_not_called()
 
     def test_update_check_is_background_notification_not_modal_dialog(self):
         snapshot = VersionSnapshot("0.2.1", "master", "abc12345", False, False, None)
@@ -239,6 +283,21 @@ class ServiceStatusTests(unittest.TestCase):
         self.assertEqual(manager.status_details(), ("HTTP 正常", "HTTPS 异常（状态码 503）"))
         self.assertEqual(self.manager({"http": (False, "无响应")}).status_summary(), "服务未运行")
 
+    def test_menu_and_status_follow_the_local_language(self):
+        manager = self.manager({"http": (True, ""), "https": (False, "")})
+        with patch.dict(os.environ, {"PEACH_LANGUAGE": "en"}):
+            self.assertEqual(manager.status_summary(), "Some services have errors")
+            self.assertEqual(manager.status_details(), ("HTTP OK", "HTTPS Error"))
+            with patch("peach.tray.pystray.Icon") as icon:
+                PeachTray(manager)
+            labels = [item.text for item in icon.call_args.args[3].items if item.text]
+            self.assertIn("Restart services", labels)
+            self.assertIn("Quit Peach", labels)
+            self.assertIn("Status: Some services have errors", labels)
+            self.assertEqual(icon.call_args.args[2], "Peach")
+            prepared = WindowsUpdatePreparation.of("services", "tray.sourceSync.testsPassed")
+            self.assertEqual(prepared.message, "Code and full tests passed.")
+
     def test_windows_style_menu_keeps_details_out_of_the_root_and_refreshes(self):
         manager = self.manager({"http": (True, "")})
         with patch("peach.tray.pystray.Icon") as icon:
@@ -295,7 +354,7 @@ class ServiceStatusTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("两侧已经一致", message)
         process.terminate.assert_called_once()
-        start.assert_called_once_with(reason="数据库同步后恢复")
+        start.assert_called_once_with(reason="restore after database sync")
         self.assertEqual(
             manager._run.call_args.args[0][:2],
             [str(Path("/venv/peach")), "ledger-sync"],
@@ -304,6 +363,24 @@ class ServiceStatusTests(unittest.TestCase):
         self.assertEqual(
             manager._run.call_args.kwargs["env"]["PYTHONIOENCODING"], "utf-8",
         )
+
+    @patch("peach.tray.DATABASE_PATH", Path("/local/ledger.db"))
+    @patch("peach.tray.SHARED_DATABASE_PATH", Path("/shared/ledger.db"))
+    def test_a_sync_that_never_returns_is_stopped_and_the_services_come_back(self):
+        """服务停着、操作锁占着时 `ledger-sync` 卡住：到期收掉整棵进程树，照常恢复服务。"""
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.addCleanup(kill_grandchild, directory)
+        program = hanging_program(directory)
+        manager = ServiceManager(tuple(), ledger_plan=lambda: SyncPlan("pull", "共享副本更新"))
+        with patch("peach.tray.LEDGER_SYNC_SECONDS", 2),                 patch.object(manager, "start_missing") as start,                 patch.object(manager, "wait_until_ready", return_value=True):
+            ok, message = finishes_within(lambda: manager.sync_ledger(program), 30)
+        self.assertFalse(ok)
+        self.assertIn("超过 2 秒没有结束", message)
+        start.assert_called_once_with(reason="restore after database sync")
+        deadline = time.monotonic() + 10
+        while grandchild_alive(directory) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertFalse(grandchild_alive(directory), "ledger-sync 起的孙进程还活着")
 
     def test_take_ownership_is_an_explicit_ledger_command(self):
         manager = ServiceManager(
@@ -482,17 +559,21 @@ class ServiceStatusTests(unittest.TestCase):
 class ReplicationSwitchTests(unittest.TestCase):
     """ADR-0023 第 3 阶段：`replication.enabled = false` 时托盘不装配复制那一层。"""
 
-    def items(self, enabled):
-        with patch("peach.tray.REPLICATION_ENABLED", enabled):
+    def items(self, enabled, packaged):
+        with patch("peach.tray.REPLICATION_ENABLED", enabled), patch("peach.tray.standalone", return_value=packaged):
             return ledger_menu_items(
                 lambda label, action: (label, action), Mock(), Mock())
 
     def test_menu_items_disappear_when_replication_is_off(self):
-        self.assertEqual(self.items(False), [])
+        for packaged in (False, True):
+            with self.subTest(packaged=packaged):
+                self.assertEqual(self.items(False, packaged), [])
 
     def test_menu_items_are_assembled_when_replication_is_on(self):
-        labels = [label for label, _ in self.items(True)]
-        self.assertEqual(labels, ["同步数据库", "由本机接管数据库写入"])
+        for packaged in (False, True):
+            with self.subTest(packaged=packaged):
+                labels = [label for label, _ in self.items(True, packaged)]
+                self.assertEqual(labels, ["同步数据库", "由本机接管数据库写入"])
 
     def test_sync_ledger_refuses_instead_of_probing_a_share(self):
         """菜单项没了，但托盘还有别的入口；这条路径会去探一个不存在的共享。"""
@@ -588,7 +669,7 @@ class SetupGateTests(unittest.TestCase):
         self.assertFalse(reload_path.exists())
         self.assertEqual(manager.child_environment()["PEACH_TRAY_MANAGED"], "1")
         self.assertTrue(manager.specs)
-        start.assert_called_once_with(reason="首次设置完成，切换到正式服务")
+        start.assert_called_once_with(reason="first-run setup finished, switching to the regular service")
 
     def test_a_finished_setup_switches_to_the_normal_services_and_runs_the_first_scan(self):
         config = self._config()
@@ -689,7 +770,8 @@ class LogRetentionAtStartupTests(unittest.TestCase):
     def check_log_sweep(self, root, platform, tray, settings_file):
         config = settings_file.PeachConfig(root, root / "config.toml")
         events = []
-        def sweep(_):
+        def sweep(_, *, retention):
+            self.assertEqual(retention, tray.log_retention.RETENTION)
             events.append("sweep")
             raise OSError("log busy")
         def manager(*args, **kwargs):
@@ -739,7 +821,8 @@ class LaunchdRelaunchExitCodeTests(unittest.TestCase):
                     mock.patch.object(tray_module.sys, "platform", platform), \
                     mock.patch.object(tray_module, "launchd_owns_this_process", return_value=owned), \
                     mock.patch.object(tray_module.settings_file, "load_config",
-                                      side_effect=RuntimeError("config.toml 无效")), \
+                                      side_effect=SettingsFileError("errors.settingsFile.tomlSyntax",
+                                                                  {"path": "config.toml", "error": "x"})), \
                     mock.patch.object(tray_module, "show_message"):
                 self.assertEqual(tray_main(["--silent"]), expected)
 
@@ -759,7 +842,7 @@ class LaunchdRelaunchExitCodeTests(unittest.TestCase):
                 mock.patch.object(tray_module.log_retention, "sweep", return_value=()), \
                 mock.patch.object(tray_module, "log_to_file"), \
                 mock.patch.object(tray_module.desktop_startup, "refresh_launch_agent",
-                                  side_effect=ValueError("启动项属于另一份 Peach 安装")), \
+                                  side_effect=UserValueError("errors.desktopStartup.startupEntryForeign")), \
                 mock.patch.object(tray_module, "configured_service_specs", return_value=()), \
                 mock.patch.object(tray_module, "ServiceManager") as manager, \
                 mock.patch.object(tray_module, "tray_preparation", return_value=preparation), \
@@ -771,7 +854,7 @@ class LaunchdRelaunchExitCodeTests(unittest.TestCase):
         menu.assert_not_called()
         manager.return_value.stop_owned.assert_called_once_with()
         instance.return_value.close.assert_called_once_with()
-        self.assertTrue(any("异常退出恢复未能更新" in line for line in logs.output),
+        self.assertTrue(any("Failed to update abnormal-exit recovery" in line for line in logs.output),
                         "旧启动项刷新失败只记日志，不拦启动")
 
     def test_a_second_instance_exits_zero_without_asking_launchd(self):
@@ -808,12 +891,19 @@ class SourceSyncTests(unittest.TestCase):
         self.assertFalse(launchd_owns_this_process(
             Mock(return_value=Mock(returncode=113, stdout="")), uid=501))
 
+    def test_launchctl_that_never_returns_counts_as_not_owned_and_a_failed_restart(self):
+        hung = Mock(side_effect=subprocess.TimeoutExpired(["launchctl"], 30))
+        self.assertFalse(launchd_owns_this_process(hung, uid=501))
+        self.assertEqual(hung.call_args.kwargs["timeout"], tray_module.LAUNCHCTL_SECONDS)
+        self.assertNotEqual(restart_tray_process(hung, uid=501).returncode, 0)
+        self.assertEqual(hung.call_args.kwargs["timeout"], tray_module.LAUNCHCTL_SECONDS)
+
     def test_windows_tray_lists_source_sync_next_to_ledger(self):
         source = inspect.getsource(PeachTray.__init__)
-        self.assertIn('MenuItem("同步开发进度", self.sync_source,', source)
+        self.assertIn('MenuItem(tray_text("tray.menu.syncSource"), self.sync_source,', source)
         self.assertIn('visible=lambda _: not standalone()', source)
-        self.assertLess(source.index("同步开发进度"), source.index("ledger_menu_items"))
-        self.assertLess(source.index("ledger_menu_items"), source.index("重启服务"))
+        self.assertLess(source.index("tray.menu.syncSource"), source.index("ledger_menu_items"))
+        self.assertLess(source.index("ledger_menu_items"), source.index("tray.menu.restart"))
 
     def test_windows_source_sync_tests_then_restarts_services(self):
         snapshot = VersionSnapshot("0.6.4", "master", "abc12345", False, True, "origin/master")
@@ -855,7 +945,7 @@ class SourceSyncTests(unittest.TestCase):
         tray.sync_source(icon)
         self.assertTrue(completed.wait(2))
         manager.restart.assert_called_once()
-        self.assertEqual(manager.restart.call_args.kwargs["reason"], "同步开发进度后重启")
+        self.assertEqual(manager.restart.call_args.kwargs["reason"], "restart after syncing development changes")
         manager.stop_owned.assert_not_called()
 
     def test_windows_source_sync_stops_services_only_after_replacer_is_ready(self):
@@ -910,7 +1000,7 @@ class SourceSyncTests(unittest.TestCase):
         from peach import tray as tray_module
         source = inspect.getsource(tray_module.run_macos_menu_bar)
         self.assertIn("if restarted.returncode != 0:", source)
-        self.assertIn('manager.start_missing(reason="菜单栏项重启失败，恢复服务")', source)
+        self.assertIn('manager.start_missing(reason="menu bar item restart failed, restoring services")', source)
 
 
 class FakeVersions:
@@ -1172,6 +1262,9 @@ class MacMenuBarTests(unittest.TestCase):
             self.assertIn("--port", command)
             self.assertGreater(int(command[command.index("--port") + 1]), 1024)
             self.assertNotIn("--mdns-address", command)
+            # pf 只转发 IPv4 的 80/443；IPv6 客户端按 AAAA 连过来会落到没人监听的端口。
+            if "0.0.0.0" in command:
+                self.assertIn("--ipv4-only", command)
 
     def test_https_spec_only_appears_with_real_tls_material(self):
         """macOS 这份是开发环境：没有本机 CA 也应该能用，不像 Windows 那样直接报错。"""
@@ -1199,8 +1292,9 @@ class MacMenuBarActionTests(unittest.TestCase):
                 self.items = items
 
         class MenuBarApp:
-            def __init__(self, _icon, _title, items):
+            def __init__(self, _icon, _title, items, *, reopen=None):
                 built["items"] = items
+                built["reopen"] = reopen
                 self.notices = built.setdefault("notices", [])
 
             def notify(self, message, title):
@@ -1229,12 +1323,16 @@ class MacMenuBarActionTests(unittest.TestCase):
         fake = types.ModuleType("peach.menubar")
         fake.MenuBarApp, fake.Submenu = MenuBarApp, Submenu
         with patch.dict(sys.modules, {"peach.menubar": fake}),                 patch.object(tray_module, "VersionManager", return_value=versions),                 patch.object(tray_module, "standalone", return_value=True):
-            tray_module.run_macos_menu_bar(Mock(), Mock(waiting=False))
+            gate = Mock(waiting=False)
+            tray_module.run_macos_menu_bar(Mock(), gate)
         with tempfile.TemporaryDirectory() as directory,                 patch("peach.support_bundle.save_bundle", return_value=Path(directory) / "peach-support.zip"),                 patch.object(tray_module.subprocess, "run") as opened:
             run_handler("导出诊断报告")
             run_handler("检查更新", submenu="版本与更新")
         self.assertEqual(opened.call_args.args[0][:2], ["open", "-R"])
         versions.check.assert_called_once()
+        # 已在运行时再点开应用（reopen）与菜单第一项是同一个动作：打开网页。
+        built["reopen"]()
+        gate.open.assert_called_once_with()
         self.assertIn(("Peach 诊断报告", "诊断报告已保存：peach-support.zip"), built["notices"])
         self.assertIn(("Peach 版本与更新", versions.check.return_value.message), built["notices"])
 
@@ -1471,7 +1569,7 @@ class ServiceRevivalTests(unittest.TestCase):
     def test_a_port_that_went_dark_is_refilled_on_the_next_health_round(self):
         manager = self.manager(healthy=False)
         self.one_health_round(self.tray(manager))
-        manager.start_missing.assert_called_once_with(reason="健康监测发现服务未应答")
+        manager.start_missing.assert_called_once_with(reason="health monitor found the service unresponsive")
 
     def test_healthy_services_are_left_alone(self):
         manager = self.manager(healthy=True)
@@ -1495,7 +1593,7 @@ class ServiceRevivalTests(unittest.TestCase):
             with self.assertLogs("peach.tray", "WARNING") as logs:
                 manager.start_missing()
         popen.assert_not_called()
-        self.assertIn("不是本托盘拉起的", logs.output[0])
+        self.assertIn("was not launched by this tray", logs.output[0])
 
     def test_log_handles_go_to_the_child_and_are_closed_in_the_tray(self):
         """补拉会反复发生，父进程每拉一次就多握两个日志句柄的话会越攒越多。"""
@@ -1581,7 +1679,7 @@ class ServiceLaunchEvidenceTests(unittest.TestCase):
     def launch_log(self, reason):
         with self.assertLogs("peach.tray", "INFO") as logs:
             self.manager.start_missing(reason=reason)
-        launches = [line for line in logs.output if "拉起 http 服务" in line]
+        launches = [line for line in logs.output if "Launched http service" in line]
         self.assertEqual(len(launches), 1, logs.output)
         return launches[0]
 
@@ -1590,23 +1688,23 @@ class ServiceLaunchEvidenceTests(unittest.TestCase):
         self.get.return_value = Response()
 
     def test_first_launch_names_the_caller_reason_and_that_the_tray_had_no_child(self):
-        line = self.launch_log("托盘启动")
+        line = self.launch_log("tray startup")
         self.assertIn("PID 4321", line)
-        self.assertIn("原因：托盘启动", line)
-        self.assertIn("本托盘没有该服务的子进程", line)
-        self.assertIn("健康检查连续失败 1 次", line)
-        self.assertIn("最后一次：无响应（ConnectError）", line)
+        self.assertIn("reason: tray startup", line)
+        self.assertIn("this tray has no child process for the service", line)
+        self.assertIn("1 consecutive failed health checks", line)
+        self.assertIn("last: no response (ConnectError)", line)
 
     def test_relaunch_after_the_child_exited_records_exit_code_runtime_and_readiness(self):
-        self.manager.start_missing(reason="托盘启动")
+        self.manager.start_missing(reason="tray startup")
         self.now += 95.0
         self.process.poll.return_value = 3
-        line = self.launch_log("健康监测发现服务未应答")
-        self.assertIn("原因：健康监测发现服务未应答", line)
-        self.assertIn("上一个子进程已退出，退出码 3，运行 95.0 秒，从未通过健康检查", line)
+        line = self.launch_log("health monitor found the service unresponsive")
+        self.assertIn("reason: health monitor found the service unresponsive", line)
+        self.assertIn("previous child process exited with code 3, ran 95.0 s, never passed a health check", line)
 
     def test_relaunch_after_a_ready_child_exited_says_it_had_been_ready(self):
-        self.manager.start_missing(reason="托盘启动")
+        self.manager.start_missing(reason="tray startup")
         self.become_healthy()
         self.assertTrue(self.manager.healthy(self.SPEC))
         self.get.side_effect = httpx.ReadTimeout("timed out")
@@ -1615,61 +1713,61 @@ class ServiceLaunchEvidenceTests(unittest.TestCase):
         self.now += 10.0
         self.manager.healthy(self.SPEC)
         self.process.poll.return_value = 1
-        line = self.launch_log("健康监测发现服务未应答")
-        self.assertIn("退出码 1，运行 20.0 秒，曾通过健康检查", line)
+        line = self.launch_log("health monitor found the service unresponsive")
+        self.assertIn("code 1, ran 20.0 s, had passed health checks", line)
         # 两轮监测加上补拉前那一次探测；超时与拒连由异常类名区分。
-        self.assertIn("健康检查连续失败 3 次，持续 10.0 秒，最后一次：无响应（ReadTimeout）", line)
+        self.assertIn("3 consecutive failed health checks over 10.0 s, last: no response (ReadTimeout)", line)
 
     def test_a_vanished_service_the_tray_never_owned_records_the_failed_checks(self):
         self.get.side_effect = httpx.ConnectTimeout("timed out")
         self.manager.healthy(self.SPEC)
         self.now += 10.0
-        line = self.launch_log("健康监测发现服务未应答")
-        self.assertIn("本托盘没有该服务的子进程", line)
-        self.assertIn("健康检查连续失败 2 次，持续 10.0 秒，最后一次：无响应（ConnectTimeout）", line)
+        line = self.launch_log("health monitor found the service unresponsive")
+        self.assertIn("this tray has no child process for the service", line)
+        self.assertIn("2 consecutive failed health checks over 10.0 s, last: no response (ConnectTimeout)", line)
 
     def test_an_error_status_is_recorded_as_the_last_failure(self):
         self.get.side_effect = None
         self.get.return_value = ReadyResponse(503, {"ok": False})
-        line = self.launch_log("托盘启动")
-        self.assertIn("最后一次：状态码 503", line)
+        line = self.launch_log("tray startup")
+        self.assertIn("last: HTTP 503", line)
 
     def test_the_first_successful_check_logs_the_startup_time_once(self):
-        self.manager.start_missing(reason="托盘启动")
+        self.manager.start_missing(reason="tray startup")
         self.now += 42.5
         self.become_healthy()
         with self.assertLogs("peach.tray", "INFO") as logs:
             self.assertTrue(self.manager.healthy(self.SPEC))
             self.now += 10.0
             self.assertTrue(self.manager.healthy(self.SPEC))
-        ready = [line for line in logs.output if "首次通过健康检查" in line]
+        ready = [line for line in logs.output if "passed its first health check" in line]
         self.assertEqual(len(ready), 1, logs.output)
-        self.assertIn("http 服务首次通过健康检查，距拉起 42.5 秒", ready[0])
+        self.assertIn("http service passed its first health check 42.5 s after launch", ready[0])
 
     def test_an_expired_wait_logs_the_elapsed_time_and_keeps_timing_the_startup(self):
         def sleep(seconds):
             self.now += seconds
 
-        self.manager.start_missing(reason="手动重启服务")
+        self.manager.start_missing(reason="manual service restart")
         with patch("peach.tray.time.sleep", side_effect=sleep), \
                 self.assertLogs("peach.tray", "INFO") as logs:
             self.assertFalse(self.manager.wait_until_ready(timeout=20.0))
-        expired = [line for line in logs.output if "本次等待" in line]
+        expired = [line for line in logs.output if "wait has expired" in line]
         self.assertEqual(len(expired), 1, logs.output)
-        self.assertIn("http 服务拉起 20.0 秒后仍未通过健康检查，本次等待 20 秒已到期", expired[0])
-        self.assertIn("最后一次：无响应（ConnectError）", expired[0])
+        self.assertIn("http service still failing health checks 20.0 s after launch; the 20 s wait has expired", expired[0])
+        self.assertIn("last: no response (ConnectError)", expired[0])
         self.now += 100.0
         self.become_healthy()
         with self.assertLogs("peach.tray", "INFO") as logs:
             self.manager.healthy(self.SPEC)
-        self.assertIn("首次通过健康检查，距拉起 120.0 秒", logs.output[0])
+        self.assertIn("passed its first health check 120.0 s after launch", logs.output[0])
 
     def test_stopping_a_service_that_never_became_ready_logs_how_long_it_ran(self):
-        self.manager.start_missing(reason="托盘启动")
+        self.manager.start_missing(reason="tray startup")
         self.now += 7.0
         with self.assertLogs("peach.tray", "INFO") as logs:
             self.manager.stop_owned()
-        self.assertIn("停止 http 服务，距拉起 7.0 秒，期间从未通过健康检查", logs.output[0])
+        self.assertIn("Stopping http service 7.0 s after launch; it never passed a health check", logs.output[0])
         # 停掉之后端口上别人的服务应答了，不能把过期计时当成本托盘子进程的启动耗时。
         self.become_healthy()
         with self.assertNoLogs("peach.tray", "INFO"):
@@ -1678,8 +1776,8 @@ class ServiceLaunchEvidenceTests(unittest.TestCase):
     def test_restart_passes_its_reason_to_the_launch(self):
         with patch.object(self.manager, "wait_until_ready", return_value=True), \
                 self.assertLogs("peach.tray", "INFO") as logs:
-            self.manager.restart(reason="手动重启服务")
-        self.assertTrue(any("原因：手动重启服务" in line for line in logs.output), logs.output)
+            self.manager.restart(reason="manual service restart")
+        self.assertTrue(any("reason: manual service restart" in line for line in logs.output), logs.output)
 
 
 class TrayLogFileTests(unittest.TestCase):
@@ -1839,7 +1937,7 @@ class TrayPreparationTests(unittest.TestCase):
             ServiceRevivalTests.one_health_round(self, tray)
         self.assertTrue(runtime_prepare.read_record(self.root / "state", pid=os.getpid())["ok"])
         tray.gate.open.assert_called_once_with()
-        manager.start_missing.assert_called_once_with(reason="托盘启动")
+        manager.start_missing.assert_called_once_with(reason="tray startup")
 
     def test_first_setup_opens_after_late_readiness_unless_silent(self):
         for silent in (False, True):
@@ -1921,7 +2019,7 @@ class TrayPreparationTests(unittest.TestCase):
         self.assertEqual(self.events, ["deps", "stop", "migrate", "start"])
         self.assertEqual(self.spawned, [])
         icon.notify.assert_not_called()
-        self.assertEqual(tray.manager.restart.call_args.kwargs["reason"], "手动重启服务")
+        self.assertEqual(tray.manager.restart.call_args.kwargs["reason"], "manual service restart")
 
     def test_stale_dependencies_hand_the_restart_to_a_whole_tray_restart(self):
         process = Mock()

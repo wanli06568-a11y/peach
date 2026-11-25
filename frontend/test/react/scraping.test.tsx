@@ -135,8 +135,8 @@ it('首屏用 prefetch 缓存画出来源与任务，挂载时不重复请求', 
 it('走本机浏览器的来源只说明验证怎么过，不画 Cookie 输入', async () => {
   const { host } = await open(quiet({ source: 'fc2ppvdb', label: 'FC2PPV-DB', browser: true }));
   const card = section(host, 'FC2PPV-DB');
-  expect(card?.textContent).toContain('人机验证由本机浏览器自动完成');
-  expect(card?.textContent).toContain('这台机器上不需要 Cookie');
+  expect(card?.textContent).toContain('运行 Peach 的电脑上的浏览器会自动完成人机验证');
+  expect(card?.textContent).toContain('不需要 Cookie');
   expect(password(host), '浏览器自己带 Cookie，这一格不该出现').toBeNull();
   expect(card?.textContent).not.toContain('任选一种方式提供 Cookie');
   expect(host.querySelector('[aria-haspopup=listbox]'), '连接方式仍由用户选，浏览器按它换出口').not.toBeNull();
@@ -195,8 +195,8 @@ it('保存失败时原因留在卡内，列表和刚填的内容都不动', asyn
 
 it('连接结果按来源名称与这一跳查的是什么说成一句话', async () => {
   const results: Check[] = [
-    { label: '来源页面', ok: true, width: 800, height: 538 },
-    { label: '高清图片 CDN', ok: false, status: 403, message: '需要登录' },
+    { target: 'page', label: '来源页面', ok: true, width: 800, height: 538 },
+    { target: 'cdn', label: '图片 CDN', ok: false, status: 403, message: '需要登录' },
   ];
   const { host } = await open({
     ...quiet(),
@@ -208,7 +208,25 @@ it('连接结果按来源名称与这一跳查的是什么说成一句话', asyn
   expect(host.querySelector('[role=status] [data-connection-tone="success"]')?.textContent).toBe('可访问');
   expect(host.querySelector('[role=status]')?.textContent).toContain('JavBus：可连接 · 800 × 538');
   expect(host.querySelector('[role=alert] [data-connection-tone="error"]')?.textContent).toBe('连接失败');
-  expect(host.querySelector('[role=alert]')?.textContent).toContain('JavBus 高清图片：不能连接。需要登录');
+  expect(host.querySelector('[role=alert]')?.textContent).toContain('JavBus 图片：不能连接。需要登录');
+});
+
+it('没有固定图片主机的来源，图片那一跳标未检查，不显示成连接失败', async () => {
+  const results: Check[] = [
+    { target: 'page', label: '来源页面', ok: true },
+    { target: 'cdn', label: '图片 CDN', ok: false, kind: 'unchecked', message: '这个来源没有固定的图片主机，图片这一跳未检查。' },
+  ];
+  const { host } = await open({
+    ...quiet(),
+    'POST /api/scraping/check': () => ({ body: { results } }),
+  });
+  await click(buttonNamed('检查连接', host));
+  await settle();
+
+  const unchecked = host.querySelector('[data-connection-tone="neutral"]');
+  expect(unchecked?.textContent).toBe('未检查');
+  expect(host.querySelector('[data-connection-tone="error"]')).toBeNull();
+  expect(host.textContent).toContain('JavBus 图片：未检查');
 });
 
 it('Cookie 二选一：切过去的那一种才交，另一种连输入都不留', async () => {

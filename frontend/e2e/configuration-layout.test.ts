@@ -1,20 +1,111 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import type { Browser } from 'playwright-core';
-import { launch, layout, settle, visit, VIEWPORTS } from './harness.ts';
+import { CONFIGURATION_ROUTE, launch, layout, settle, visit, VIEWPORTS } from './harness.ts';
 
 describe('配置表单与行间距', () => {
   let browser: Browser;
   before(async () => { browser = await launch() });
   after(async () => { await browser?.close() });
   for (const viewport of VIEWPORTS) {
+    it(`${viewport.name}：六个配置分区都能用横向目录定位正文`, async () => {
+      const opened = await visit(browser, '/settings/library', viewport);
+      const { page } = opened;
+      try {
+        for (const section of ['媒体库与入库', '来源与订阅', '下载渠道', '网络与访问', '应用与维护', '系统诊断']) {
+          await page.getByRole('tab', { name: section, exact: true }).click();
+          const toc = page.getByRole('navigation', { name: '本页目录', exact: true });
+          const last = toc.getByRole('link').last();
+          await last.waitFor();
+          assert.equal(await toc.locator('[data-section-toc-items]').evaluate(node => getComputedStyle(node).flexDirection), 'row');
+          const href = await last.getAttribute('href');
+          assert.ok(href?.startsWith('#'));
+          const target = page.locator(href);
+          await last.click();
+          await page.waitForURL(url => url.hash === href);
+          await toc.locator(`[href="${href}"][aria-current=location]`).waitFor();
+          await page.waitForFunction(hash => {
+            const top = document.getElementById(hash.slice(1))?.getBoundingClientRect().top;
+            return top !== undefined && top < innerHeight;
+          }, href);
+          const [nav, content] = await Promise.all([toc.boundingBox(), target.boundingBox()]);
+          assert.ok(nav && content && content.y >= nav.y + nav.height - 1 && content.y < viewport.height, section);
+          assert.ok((await layout(page)).scrollWidth <= viewport.width + 1, section);
+        }
+        assert.deepEqual(opened.problems, []);
+      } finally { await opened.close() }
+    });
+    it(`${viewport.name}：手动检查更新同时更新卡片并反馈成功或失败`, async () => {
+      let result = { state: 'current', message: '已是最新版本。' };
+      const opened = await visit(browser, '/settings/maintenance', viewport, async page => {
+        await page.route('**/api/configuration/updates', route => route.fulfill({ json: {
+          current_version: '1.0.0', latest_version: '1.0.0', installation: '源码运行', installation_code: 'source',
+          channel: '测试版', release_url: '', ...result,
+        } }));
+      });
+      const { page } = opened;
+      try {
+        const card = page.getByRole('region', { name: '检查更新', exact: true });
+        const check = card.getByRole('button', { name: '检查更新', exact: true });
+        const toast = page.locator('#toasts [data-sonner-toast]');
+        await check.waitFor();
+        assert.equal(await toast.filter({ hasText: result.message }).count(), 0);
+        await check.click();
+        await card.getByText(result.message, { exact: true }).waitFor();
+        await toast.and(page.locator('[data-type=success]')).filter({ hasText: result.message }).waitFor();
+        result = { state: 'error', message: '未取得发布信息。' };
+        await check.click();
+        await card.getByText(result.message, { exact: true }).waitFor();
+        await toast.and(page.locator('[data-type=error]')).filter({ hasText: result.message }).waitFor();
+        assert.deepEqual(opened.problems, []);
+      } finally { await opened.close() }
+    });
+    it(`${viewport.name}：拖动下载版本不会产生横向滚动`, async () => {
+      const opened = await visit(browser, '/settings/downloads', viewport);
+      const { page } = opened;
+      try {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.route(CONFIGURATION_ROUTE, async route => {
+          const data = await (await route.fetch()).json();
+          await route.fulfill({ json: { ...data, downloads: {
+            ...data.downloads, media_sources: ['guangya'], token_set: false,
+          } } });
+        });
+        await page.reload();
+        const order = page.getByRole('group', { name: '优先下载的版本' }).locator('[data-navigation-rows]');
+        const first = order.getByRole('group', { name: '中字', exact: true });
+        const second = order.getByRole('group', { name: '无码', exact: true });
+        await first.scrollIntoViewIfNeeded();
+        const start = await first.boundingBox();
+        const target = await second.boundingBox();
+        assert.ok(start && target);
+        const horizontalScroll = () => order.evaluate(element => {
+          const previous = element.scrollLeft;
+          element.scrollLeft = element.clientWidth;
+          const actual = element.scrollLeft;
+          element.scrollLeft = previous;
+          return actual;
+        });
+        await page.mouse.move(start.x + 18, start.y + start.height / 2);
+        await page.mouse.down();
+        try {
+          await page.mouse.move(start.x + 18 + Math.min(120, start.width / 3), target.y + target.height * 0.8);
+          assert.equal(await order.locator('[data-dragging]').count(), 1);
+          assert.ok(await order.evaluate(element => element.scrollWidth > element.clientWidth));
+          assert.equal(await horizontalScroll(), 0);
+        } finally { await page.mouse.up() }
+        assert.equal(await horizontalScroll(), 0);
+        assert.equal(await order.getByRole('group').first().getAttribute('aria-label'), '无码');
+        assert.deepEqual(opened.problems, []);
+      } finally { await opened.close() }
+    });
     it(`${viewport.name}：云下载空检查报告不占据分隔区域`, async () => {
       const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('下载渠道'), viewport);
       const { page } = opened;
       try {
-        await page.route('**/api/configuration', async route => {
+        await page.route(CONFIGURATION_ROUTE, async route => {
           const data = await (await route.fetch()).json();
-          await route.fulfill({ json: { ...data, downloads: { ...data.downloads, media_sources: ['guangya'], token_set: true,
+          await route.fulfill({ json: { ...data, downloads: { ...data.downloads, media_sources: ['guangya'], token_set: false,
             config: { ...data.downloads.config, clouddrive_address: 'http://127.0.0.1:19798' } } } });
         });
         await page.route('**/api/configuration/downloads/check', route => route.fulfill({ json: {
@@ -24,10 +115,11 @@ describe('配置表单与行间距', () => {
         await page.reload();
         const form = page.getByRole('form', { name: '云下载', exact: true });
         await form.getByRole('button', { name: '检查连接', exact: true }).click();
+        await page.locator('#toasts [data-sonner-toast][data-type=success]').filter({ hasText: 'CloudDrive2 连接检查通过' }).waitFor();
         await settle(page);
         assert.equal(await form.locator('dl').count(), 0);
         assert.equal(await form.locator('.border-t').count(), 1);
-        const empty = await form.locator('div').evaluateAll(nodes => nodes.filter(node =>
+        const empty = await form.locator('div:not([aria-live])').evaluateAll(nodes => nodes.filter(node =>
           !node.childNodes.length && node.getBoundingClientRect().height > 0).map(node => node.className));
         assert.deepEqual(empty, []);
         assert.ok((await layout(page)).scrollWidth <= viewport.width + 1);
@@ -60,9 +152,9 @@ describe('配置表单与行间距', () => {
       const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('应用与维护'), viewport);
       const { page } = opened;
       try {
-        await page.route('**/api/configuration', async route => {
+        await page.route(CONFIGURATION_ROUTE, async route => {
           const data = await (await route.fetch()).json();
-          await route.fulfill({ json: { ...data, updates: { ...data.updates, installation: '独立测试包',
+          await route.fulfill({ json: { ...data, updates: { ...data.updates, installation: '独立测试包', installation_code: 'standalone',
             state: 'available', latest_version: '1.0.0', message: '有新版本可下载。', package_kind: 'update',
             asset_size: 12 * 1048576, release_url: 'https://github.com/peach-mitao/peach/releases/tag/v1.0.0' },
             update_job: { state: 'idle', progress: 0 } } });
@@ -78,12 +170,12 @@ describe('配置表单与行间距', () => {
         assert.deepEqual(opened.problems, []);
       } finally { await opened.close() }
     });
-    it(`${viewport.name}：挂载目录的代理保护可切换且不越出视口`, async () => {
+    it(`${viewport.name}：挂载目录的流量保护可切换且不越出视口`, async () => {
       const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('这台电脑'), viewport);
       const { page } = opened;
       try {
         await page.route('**/api/configuration/cloud-proxies', route => route.fulfill({ json: { accounts: [] } }));
-        await page.route('**/api/configuration', async route => {
+        await page.route(CONFIGURATION_ROUTE, async route => {
           const data = await (await route.fetch()).json();
           await route.fulfill({ json: { ...data, editable: true, windows: true, media_sources: [
             { location: 'onedrive', root: 'O:\\Movies', path: 'O:\\Movies', cost: 'metered' },
@@ -111,7 +203,7 @@ describe('配置表单与行间距', () => {
         }));
         assert.deepEqual(marks, Array.from({ length: 12 }, () => ({ inline: true, sized: true })));
         assert.ok(!(await form.innerText()).includes('（只读）'));
-        assert.ok((await protectedFolder.textContent())?.includes('代理保护'));
+        assert.ok((await protectedFolder.textContent())?.includes('流量保护'));
         assert.ok((await form.locator('[data-media-read-policy="1"]').textContent())?.includes('正常读取'));
         if (!viewport.mobile) {
           const spread = (boxes: { y: number; height: number }[]) => {
@@ -167,7 +259,7 @@ describe('配置表单与行间距', () => {
       const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('下载渠道'), viewport);
       const { page } = opened;
       try {
-        await page.route('**/api/configuration', async route => {
+        await page.route(CONFIGURATION_ROUTE, async route => {
           const data = await (await route.fetch()).json();
           const body = data.downloads;
           await route.fulfill({ json: { ...data, downloads: { ...body, available: true, media_sources: ['pikpak'],
@@ -190,7 +282,7 @@ describe('配置表单与行间距', () => {
       const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('应用与维护'), viewport);
       const { page } = opened;
       try {
-        await page.route('**/api/configuration', async route => {
+        await page.route(CONFIGURATION_ROUTE, async route => {
           const data = await (await route.fetch()).json();
           await route.fulfill({ json: { ...data, uninstall: { ...data.uninstall, available: false } } });
         });

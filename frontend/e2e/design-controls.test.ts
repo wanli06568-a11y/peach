@@ -6,13 +6,49 @@ import { expectBody, settle } from './harness.ts';
 import { ITEM, openItemPage } from './item-fixture.ts';
 import {
   DESKTOP, MOBILE, tokenColor, openAccess, settledRun, openActivity, qualityGoal, openQualityGoals,
-  openScraping, openProcessing, openCatalog, openCatalogBars, openCatalogFixture, RUNNING_JOB, FAILED_JOB,
-  installDesignBrowser, openReview,
+  openScraping, openProcessing, openCatalog, openCatalogBars, openCatalogFixture, catalogVideo, RUNNING_JOB, FAILED_JOB,
+  installDesignBrowser, openReview, openJunkWith, junkItem,
 } from './design-fixture.ts';
 
 describe('设计决定：控件、状态与首页顶部', () => {
   let browser: Browser;
   installDesignBrowser((next) => { browser = next; });
+
+  it('垃圾单项回收单击执行，全部回收在确认弹窗长按执行', { timeout: 60_000 }, async () => {
+    for (const viewport of [DESKTOP, MOBILE]) {
+      const opened = await openJunkWith(browser, [junkItem(1, 'video', 'promo.mp4'), junkItem(2, 'image', 'promo.jpg')], viewport);
+      try {
+        const { page, state } = opened;
+        const controls = page.locator('[data-junk-filters-frame]');
+        const shapes = await controls.locator('[data-select-all], [data-junk-dispose-all]').evaluateAll(elements =>
+          elements.map(element => ({ height: element.getBoundingClientRect().height, radius: getComputedStyle(element).borderRadius })));
+        assert.equal(shapes.length, 2);
+        assert.deepEqual(shapes, [{ height: 32, radius: '8px' }, { height: 32, radius: '8px' }]);
+        await page.locator('#grid [data-junk-action="dispose"]').first().click();
+        await page.waitForFunction(() => document.querySelectorAll('#grid [data-junk-card]').length === 1);
+        assert.deepEqual(state.batches, [{ ids: [1], operation: 'dispose', disposal_reason: 'junk' }]);
+
+        const disposed: unknown[] = [];
+        await page.route('**/api/ads/dispose-all', route => {
+          disposed.push(JSON.parse(route.request().postData() || '{}'));
+          state.items = [];
+          return route.fulfill({ json: { ok: true, changed: 1, ids: [2] } });
+        });
+        await page.locator('[data-junk-dispose-all]').click();
+        const confirm = page.locator('dialog[open] [data-hold-confirm]');
+        await confirm.waitFor();
+        await confirm.click();
+        assert.deepEqual(disposed, []);
+        await confirm.focus();
+        await page.keyboard.down('Space');
+        await page.waitForFunction(() => !document.querySelector('dialog[open] [data-hold-confirm]'));
+        await page.keyboard.up('Space');
+        assert.deepEqual(disposed, [{ kind: '', status: 'pending', expected: 1 }]);
+      } finally {
+        await opened.close();
+      }
+    }
+  });
 
   it('复核状态沿用首页玻璃控件尺寸，空分类保留选中玻璃与状态入口', { timeout: 60_000 }, async () => {
     for (const viewport of [DESKTOP, MOBILE]) {
@@ -226,20 +262,22 @@ describe('设计决定：控件、状态与首页顶部', () => {
     }
   });
 
-  it('高清版卡片的封面是 150px 宽的 16/10 方块，长标题从头显示、最多两行', { timeout: 60_000 }, async () => {
+  it('高清版卡片是探索卡那一副：封面铺满卡宽、16:9，长标题从头显示、最多两行', { timeout: 60_000 }, async () => {
     const long = '这是一个长到必须省略才放得下的文件名，用来盯住标题从头显示而番号不被截掉.mp4';
     const opened = await openQualityGoals(browser, [
       qualityGoal(1, long), qualityGoal(2, 'short.mp4'),
     ]);
     try {
-      const cover = opened.page.locator('li[data-goal-id="1"] button').first();
-      const box = await cover.evaluate((element) => ({
-        width: getComputedStyle(element).width,
-        ratio: getComputedStyle(element).aspectRatio,
-      }));
-      assert.equal(box.width, '150px');
-      assert.equal(box.ratio.replaceAll(' ', ''), '16/10');
-      const title = opened.page.locator('li[data-goal-id="1"] h3 button');
+      const card = opened.page.locator('[data-goal-id="1"]');
+      const box = await card.evaluate((element) => {
+        const pic = element.querySelector('[data-media-pic]')!;
+        return { card: element.getBoundingClientRect().width, cover: pic.getBoundingClientRect().width,
+          ratio: getComputedStyle(pic).aspectRatio };
+      });
+      assert.ok(Math.abs(box.cover - box.card) < 1, `封面没铺满卡宽：${JSON.stringify(box)}`);
+      const [w, h] = box.ratio.split('/').map(Number);
+      assert.ok(Math.abs(w! / h! - 16 / 9) < 0.001, `封面不是 16:9：${box.ratio}`);
+      const title = card.locator('[data-media-title]');
       await title.waitFor({ timeout: 5_000 });
       const shown = await title.evaluate((element) => ({
         clamp: getComputedStyle(element).webkitLineClamp,
@@ -473,7 +511,7 @@ describe('设计决定：控件、状态与首页顶部', () => {
         };
         // `divide-y` 把线画在每条的下缘（末条除外），所以量的是第一条的下边。
         const first = element.querySelectorAll('li')[0]!;
-        const log = element.querySelector('[aria-label="在资源管理器中显示"]')!.closest('.text-text-secondary')!.querySelector('p')!;
+        const log = element.querySelector('[aria-label="查看文件位置"]')!.closest('.text-text-secondary')!.querySelector('p')!;
         return {
           divider: parseFloat(getComputedStyle(first).borderBottomWidth),
           dividerInk: paint(getComputedStyle(first).borderBottomColor),
@@ -493,7 +531,7 @@ describe('设计决定：控件、状态与首页顶部', () => {
 
   it('一趟的问题收在同一块提示里，「7 天内不再问」、完整记录与导出都跟着它', { timeout: 60_000 }, async () => {
     const notes = { fetching_cover: 84, querying_metadata: 18 };
-    const button = '[aria-label="在资源管理器中显示"]';
+    const button = '[aria-label="查看文件位置"]';
     const reveal = `#libraryProcessing ${button}`;
     const failed = await openProcessing(browser, '/data-cleanup', { ...FAILED_JOB, notes });
     try {
@@ -569,8 +607,9 @@ describe('设计决定：控件、状态与首页顶部', () => {
   });
 
   it('数字首写静态、变值弹入；筛选读数原位淡入淡出并保留控件', { timeout: 60_000 }, async () => {
-    const opened = await openCatalogFixture(browser, (payload, url) => {
-      payload.total = url.searchParams.has('q') ? 34 : 12;
+    const results = Array.from({ length: 34 }, (_, index) => catalogVideo(91_100 + index));
+    const opened = await openCatalogFixture(browser, {
+      items: results.slice(0, 12), search: results,
     });
     try {
       await opened.page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -629,13 +668,11 @@ describe('设计决定：控件、状态与首页顶部', () => {
 
   it('五枚叠放头像浮于文字上展开，左缘与标题列不动', { timeout: 60_000 }, async () => {
     const names = Array.from({ length: 7 }, (_, index) => `演示演员 ${index + 1}`);
-    const opened = await openCatalogFixture(browser, (payload) => {
-      const item = payload.items[0];
-      if (!item) throw new Error('演示目录没有可替换的卡片');
-      item.creator = '';
-      item.performers = names;
-      item.performer_total = names.length;
-      item.performer_entities = names.map((name, index) => ({ id: 90_000 + index, name, has_image: false }));
+    const opened = await openCatalogFixture(browser, {
+      items: [catalogVideo(91_100, {
+        creator: '', performers: names, performer_total: names.length,
+        performer_entities: names.map((_, index) => ({ id: 90_000 + index, has_image: false })),
+      })],
     });
     try {
       await opened.page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -870,8 +907,9 @@ describe('设计决定：控件、状态与首页顶部', () => {
 
   it('首页版式默认小图，大图统一作品画面框，选择单独记住', { timeout: 60_000 }, async () => {
     /* 首张卡使用番号封面，第二张使用普通预览图。 */
-    const opened = await openCatalogFixture(browser, (payload) => {
-      Object.assign(payload.items[0], { is_jav: true, code: 'ABC-123', display_code: 'ABC-123', has_cover: true });
+    const opened = await openCatalogFixture(browser, {
+      items: [catalogVideo(91_100, { is_jav: true, code: 'ABC-123', display_code: 'ABC-123', has_cover: true }),
+        catalogVideo(91_101)],
     });
     const { page } = opened;
     const ratio = (index: number) => page.locator('#grid [data-media-grid] > [data-media-card][data-id]').nth(index).locator('[data-media-pic]')

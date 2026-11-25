@@ -4,11 +4,255 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { Browser } from 'playwright-core';
 import { launch, layout, settle, VIEWPORTS, visit, withPageDiagnostics } from './harness.ts';
+import { stubHomeDiscoveries } from './home-discoveries-fixture.ts';
 
 describe('馆藏卡片与列表', () => {
   let browser: Browser;
   before(async () => { browser = await launch() });
   after(async () => { await browser?.close() });
+  it('从首页新作上下方框选，勾与外框盖过封面，浮条不撑高横排', async () => {
+    const releases = [87101, 87102].map(id => ({
+      id, code: `DEMO-${id}`, title: `新作 ${id}`, has_cover: false, read: false, wanted: false,
+    }));
+    const writes: unknown[] = [];
+    const opened = await visit(browser, '/', VIEWPORTS[0]!, async page => {
+      await page.emulateMedia({ colorScheme: 'light' });
+      await stubHomeDiscoveries(page, releases);
+      await page.route('**/api/feeds/discovery', route => {
+        writes.push(route.request().postDataJSON());
+        return route.fulfill({ json: { ok: true, affected: 1 } });
+      });
+    });
+    const { page } = opened;
+    try {
+      const cover = page.locator('#feedNew [data-feed-id="87102"]');
+      await cover.waitFor();
+      await page.locator('#grid [data-media-card][data-id]').first().waitFor();
+      const nextContentGap = () => page.locator('#feedNew .feednewrow').evaluate(row =>
+        document.querySelector('#grid')!.getBoundingClientRect().top - row.getBoundingClientRect().bottom);
+      const initialGap = await nextContentGap();
+      const mode = page.locator('#selectMode');
+      await cover.locator('.feednewopen').click({ position: { x: 40, y: 40 }, modifiers: ['ControlOrMeta'] });
+      await page.locator('#feedNew [data-feed-id="87102"][data-feed-selected]').waitFor();
+      assert.equal(await mode.getAttribute('aria-pressed'), 'true');
+      await mode.click();
+      await page.locator('#feedNew [data-feed-selected]').waitFor({ state: 'detached' });
+      await mode.click();
+      await cover.evaluate(card => card.scrollIntoView({ block: 'center', inline: 'center' }));
+      const box = (await cover.boundingBox())!;
+      const hit = page.locator('#feedNew [data-feed-id="87102"][data-rectangle-hit]');
+      const dragFrom = async (y: number) => {
+        await page.mouse.move(box.x + 30, y);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 75, box.y + 65);
+        await hit.waitFor();
+      };
+      await dragFrom(box.y - 30);
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      await hit.waitFor({ state: 'detached' });
+      assert.equal(await cover.getAttribute('data-feed-selected'), null);
+      await dragFrom(box.y + box.height + 14);
+      assert.equal(await cover.getAttribute('data-feed-selected'), null);
+      await page.mouse.up();
+      const dock = page.getByRole('group', { name: '所选新作操作' });
+      await dock.waitFor();
+      assert.equal(await nextContentGap(), initialGap);
+      const visuals = await cover.evaluate(card => {
+        const check = getComputedStyle(card.querySelector('[data-media-check]')!);
+        const ring = getComputedStyle(card, '::after');
+        const coverLayer = Number(getComputedStyle(card.querySelector('.pic')!).zIndex);
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--ink)';
+        card.append(probe);
+        const ink = getComputedStyle(probe).color;
+        probe.remove();
+        return {
+          checkVisible: check.display === 'grid' && Number(check.zIndex) > coverLayer,
+          ringOutside: parseFloat(ring.top) < 0 && parseFloat(ring.borderTopWidth) > 0 && Number(ring.zIndex) > coverLayer,
+          followsTheme: ring.borderTopColor === ink && check.backgroundColor === ink && check.color !== ink,
+        };
+      });
+      assert.deepEqual(visuals, { checkVisible: true, ringOutside: true, followsTheme: true });
+      await dock.getByRole('button', { name: '标为已看过' }).click();
+      const confirmation = page.locator('dialog.ui-geist-modal');
+      await confirmation.getByRole('button', { name: '标为已看过', exact: true }).click();
+      await confirmation.waitFor({ state: 'detached' });
+      await dock.waitFor({ state: 'hidden' });
+      assert.deepEqual(writes, [{ action: 'read', ids: [87102] }]);
+      await cover.locator('.feednewopen').focus();
+      await page.keyboard.press('Space');
+      await page.locator('#feedNew [data-feed-id="87102"][data-feed-selected]').waitFor();
+      await dock.waitFor();
+      const catalog = page.locator('#grid [data-media-grid] > [data-media-card][data-id]').first();
+      const expected = await catalog.getAttribute('data-id');
+      await page.locator(`#grid [data-media-card][data-id="${expected}"] [data-media-title]`).click();
+      await page.locator(`#grid [data-media-card][data-id="${expected}"][data-selected]`).waitFor();
+      await dock.waitFor({ state: 'hidden' });
+      assert.equal(await cover.getAttribute('data-feed-selected'), null);
+    } finally { await opened.close() }
+  });
+
+  it('封面、标题和网格旁都能开始框选，短按勾选单张，Escape 取消，Shift 追加', async () => {
+    const opened = await visit(browser, '/', VIEWPORTS[0]!);
+    const { page } = opened;
+    try {
+      const cards = page.locator('#grid [data-media-grid] > [data-media-card]');
+      await cards.nth(1).waitFor();
+      await page.locator('#selectMode').click();
+      await cards.first().locator('[data-media-pic]').click({ position: { x: 24, y: 24 } });
+      await cards.first().evaluate(card => card.scrollIntoView({ block: 'center' }));
+      const move = async (start: '[data-media-pic]' | '[data-media-title]') => {
+        const origin = (await cards.nth(1).locator(start).boundingBox())!;
+        const x = origin.x + origin.width / 2, y = origin.y + origin.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 24, y + 12, { steps: 4 });
+        await page.locator('[data-card-selection-rectangle]').waitFor();
+      };
+      const selected = page.locator('#grid [data-media-card][data-selected]');
+      await move('[data-media-pic]');
+      assert.equal(await selected.count(), 1);
+      const appearance = await cards.nth(1).evaluate(card => {
+        const ring = getComputedStyle(card, '::after');
+        const picture = getComputedStyle(card.querySelector('[data-media-pic]')!);
+        const check = getComputedStyle(card.querySelector('[data-media-check]')!);
+        const overlay = getComputedStyle(card.closest('[data-rectangle-area]')!.querySelector('[data-card-selection-rectangle]')!);
+        const foreground = document.createElement('span');
+        foreground.style.color = 'var(--color-accent-500)';
+        card.append(foreground);
+        const accent = getComputedStyle(foreground).color;
+        foreground.remove();
+        return {
+          accent: overlay.borderTopColor === accent && ring.borderTopColor === accent,
+          overPicture: Number(ring.zIndex) > Number(picture.zIndex) && parseFloat(ring.top) < 0 && ring.borderTopWidth === '2px',
+          checkVisible: check.display === 'grid',
+        };
+      });
+      assert.deepEqual(appearance, { accent: true, overPicture: true, checkVisible: true });
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      assert.equal(await page.locator('[data-card-selection-rectangle]').count(), 0);
+      assert.equal(await selected.count(), 1);
+      await page.keyboard.down('Shift');
+      await move('[data-media-pic]');
+      await page.mouse.up();
+      await page.keyboard.up('Shift');
+      await page.waitForFunction(() => document.querySelectorAll('#grid [data-media-card][data-selected]').length === 2);
+      await move('[data-media-title]');
+      await page.mouse.up();
+      await page.waitForFunction(() => document.querySelectorAll('#grid [data-media-card][data-selected]').length === 1);
+      assert.equal(await selected.first().getAttribute('data-id'), await cards.nth(1).getAttribute('data-id'));
+      const first = (await cards.first().boundingBox())!;
+      await page.mouse.move(first.x - 15, first.y + 24);
+      await page.mouse.down();
+      await page.mouse.move(first.x + 24, first.y + 48);
+      await page.locator('[data-card-selection-rectangle]').waitFor();
+      await page.mouse.up();
+      await page.waitForFunction(() => {
+        const card = document.querySelector('#grid [data-media-grid] > [data-media-card]');
+        return card?.hasAttribute('data-selected');
+      });
+      assert.equal(await selected.count(), 1);
+    } finally { await opened.close() }
+  });
+
+  it('长列表的离屏标题仍可查找，键盘切换列并关闭弹层后回到触发按钮', async () => {
+    const videos = Array.from({ length: 55 }, (_, index) => ({
+      id: 99300 + index, name: `Catalog lookup ${index + 1}`, medium: 'video', duration: 90, has_thumb: true,
+    }));
+    const opened = await visit(browser, '/', VIEWPORTS[0]!, async page => {
+      await page.addInitScript(() => localStorage.setItem('peach.catalog-view.v1', 'list'));
+      await page.route('**/api/items?*', route => {
+        const params = new URL(route.request().url()).searchParams;
+        const limit = Number(params.get('limit')) || 20;
+        const offset = Number(params.get('offset') || 0);
+        return route.fulfill({ json: {
+          items: videos.slice(offset, offset + limit), total: videos.length, has_more: offset + limit < videos.length,
+        } });
+      });
+    });
+    const { page } = opened;
+    try {
+      const columns = page.getByRole('button', { name: '显示列', exact: true });
+      await columns.focus();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog', { name: '表格显示列' });
+      await dialog.waitFor();
+      const checkbox = dialog.getByRole('checkbox', { name: '媒体库', exact: true });
+      await checkbox.focus();
+      const before = await checkbox.isChecked();
+      await page.keyboard.press('Space');
+      assert.equal(await checkbox.isChecked(), !before);
+      await page.keyboard.press('Escape');
+      await page.locator('[data-selection-placement]').waitFor({ state: 'detached' });
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '显示列');
+      const pageSize = page.getByRole('button', { name: /每页显示数量/ });
+      await withPageDiagnostics(page, '馆藏页大小切换', async () => {
+        await pageSize.scrollIntoViewIfNeeded();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await pageSize.click();
+        await page.getByRole('option', { name: '每页 100 部', exact: true }).click({ timeout: 5000 });
+      });
+      const last = page.locator('[data-catalog-row][data-id="99354"]');
+      await last.waitFor({ state: 'attached' });
+      await page.evaluate(() => document.querySelector('[data-catalog-row]')?.scrollIntoView({ block: 'start' }));
+      await page.locator('[data-catalog-row] [data-media-art]').first().waitFor({ state: 'attached' });
+      assert.equal(await last.locator('[data-media-art]').count(), 0);
+      const found = await page.evaluate(() => {
+        const find = (window as Window & { find(value: string): boolean }).find;
+        return find.call(window, 'Catalog lookup 55');
+      });
+      assert.equal(found, true);
+      await last.locator('[data-media-art]').waitFor({ state: 'attached' });
+    } finally { await opened.close() }
+  });
+
+  it('列筛选随视图切换，卡片可单独清除一项', { timeout: 60_000 }, async () => {
+    const opened = await visit(browser, '/', VIEWPORTS[0]!);
+    const { page } = opened;
+    try {
+      const videos = [1, 8].map((plays, index) => ({
+        id: 99100 + index, name: `Sample ${index + 1}.mp4`, medium: 'video', duration: 60, play_count: plays,
+      }));
+      await page.route('**/api/items?*', route => {
+        const params = new URL(route.request().url()).searchParams;
+        const filters = JSON.parse(params.get('column_filters') || '{}');
+        const maxPlays = filters.plays?.range?.max;
+        const maxDuration = filters.dur?.range?.max;
+        const items = videos.filter(video => (maxPlays == null || video.play_count <= maxPlays)
+          && (maxDuration == null || video.duration <= maxDuration));
+        return route.fulfill({ json: { items, total: items.length, has_more: false } });
+      });
+      const chooseView = (name: string) => page.getByRole('radiogroup', { name: '馆藏显示方式' })
+        .locator('label').filter({ has: page.getByRole('radio', { name, exact: true }) }).click();
+      const limit = async (name: string, value: string) => {
+        await page.getByRole('button', { name, exact: true }).click();
+        const dialog = page.getByRole('dialog', { name, exact: true });
+        await dialog.getByRole('textbox', { name: /^最大值/ }).fill(value);
+        await dialog.getByRole('button', { name: '应用范围', exact: true }).click();
+      };
+      await chooseView('列表');
+      await limit('筛选观看次数', '3');
+      await limit('筛选时长', '2');
+      const rows = page.locator('#grid [data-catalog-row]');
+      await page.waitForFunction(() => document.querySelectorAll('#grid [data-catalog-row]').length === 1);
+      assert.equal(await rows.first().getAttribute('data-id'), '99100');
+      await chooseView('卡片');
+      const chips = page.getByRole('group', { name: '已启用的列筛选' });
+      const removePlays = chips.getByRole('button', { name: /观看次数/ });
+      const cards = page.locator('#grid [data-media-card]');
+      await cards.first().waitFor();
+      assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-id'))), ['99100']);
+      await chooseView('列表');
+      await page.locator('[data-table-column-filter="plays"][data-filter-active]').waitFor();
+      await chooseView('卡片');
+      await removePlays.click();
+      await page.waitForFunction(() => document.querySelectorAll('#grid [data-media-card]').length === 2);
+      assert.equal(await removePlays.count(), 0);
+      assert.equal(await chips.getByRole('button', { name: /时长/ }).count(), 1);
+    } finally { await opened.close() }
+  });
   for (const viewport of VIEWPORTS) it(`${viewport.name}：多选隐藏卡片悬浮操作，退出后恢复`, { timeout: 60000 }, async () => {
     const opened = await visit(browser, '/', viewport);
     const { page } = opened;
@@ -176,7 +420,7 @@ describe('馆藏卡片与列表', () => {
             const url = new URL(response.url());
             return url.pathname === '/api/items' && url.searchParams.get('sort') === 'name';
           });
-          await page.getByRole('columnheader', { name: /^作品/ }).click();
+          await page.locator('[data-catalog-table] th[data-key="name"]').click();
           await namedResponse;
           await page.waitForFunction(() => document.querySelector('[data-catalog-row]')?.getAttribute('data-id') === '9000');
           assert.equal(requests.at(-1)!.get('dir'), 'asc');

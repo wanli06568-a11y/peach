@@ -4,15 +4,41 @@ import { describe, it } from 'node:test';
 import type { Browser, Page } from 'playwright-core';
 import { openFollowFeed } from './follow-fixture.ts';
 import { requiredEnv, settle, visit, VIEWPORTS } from './harness.ts';
+import { stubHomeDiscoveries } from './home-discoveries-fixture.ts';
 import { openHome, openPanel, ORDER, PANEL, stubServer } from './settings-fixture.ts';
 import {
   DESKTOP, MOBILE, tokenColor, settledRun, openActivity, TASTE_CATEGORIES, TASTE_FACE, openTaste, openIndexPage,
   farthestShadow, holdApi, openLightbox, installDesignBrowser,
 } from './design-fixture.ts';
 
+const homeDiscoveries = Array.from({ length: 12 }, (_, index) => ({
+  id: index + 1, code: `DEMO-${String(index + 1).padStart(3, '0')}`, title: `演示新作 ${index + 1}`,
+  studio: '演示厂牌', release_date: '2026-09-01', has_cover: false, cover_url: '', link: '', read: false,
+}));
+
 describe('设计决定：设置、口味、统计与筛选玻璃', () => {
   let browser: Browser;
   installDesignBrowser((next) => { browser = next; });
+
+  it('首页静置后暂停玻璃漂移，键盘操作恢复', { timeout: 45_000 }, async () => {
+    const opened = await openHome(browser);
+    try {
+      const page = opened.page;
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      const drifting = (state: AnimationPlayState) => {
+        const animations = document.getAnimations().filter(animation =>
+          animation instanceof CSSAnimation && /drift/i.test(animation.animationName));
+        return animations.length > 0 && animations.every(animation => animation.playState === state);
+      };
+      await page.keyboard.press('Tab');
+      await page.waitForFunction(drifting, 'running');
+      await page.waitForFunction(drifting, 'paused', { timeout: 12_000 });
+      await page.keyboard.press('Tab');
+      await page.waitForFunction(drifting, 'running');
+    } finally {
+      await opened.close();
+    }
+  });
 
   it('使用空间按字节量级的真实容量画出已用那一段，每个卷一行、不越出卡片', { timeout: 60_000 }, async () => {
     const opened = await visit(browser, '/stats', DESKTOP);
@@ -144,21 +170,70 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
     }
   });
 
+  it('桌面首页的横滑边界由浏览偏好即时切换，刷新后仍按该偏好裁切', { timeout: 60_000 }, async () => {
+    // visit() 每次加载时会重置本机偏好，这里由页面保存和恢复。
+    const context = await browser.newContext({ viewport: DESKTOP, locale: 'zh-CN', reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        if (!localStorage.getItem('peach.settings.v1')) {
+          localStorage.setItem('peach.settings.v1', JSON.stringify({ detailAutoplay: false }));
+        }
+      });
+      await stubHomeDiscoveries(page, homeDiscoveries);
+      await page.goto(requiredEnv('PEACH_E2E_ORIGIN'));
+      const row = page.locator('#feedNew .feednewrow');
+      await row.waitFor({ state: 'visible', timeout: 15_000 });
+      await settle(page);
+      const edges = () => row.evaluate((element) => ({
+        row: element.getBoundingClientRect().left,
+        sidebar: document.querySelector('#drawer')!.getBoundingClientRect().right,
+        active: document.documentElement.hasAttribute('data-contain-home-scroll'),
+        margin: getComputedStyle(element).marginLeft,
+        path: location.pathname,
+      }));
+      const assertBoundary = async (contained: boolean) => {
+        const geometry = await edges();
+        assert.equal(geometry.row >= geometry.sidebar, contained, JSON.stringify(geometry));
+      };
+      const closeSettings = async () => {
+        await page.locator('#settingsClose').click();
+        await page.waitForURL((url) => url.pathname === '/');
+        await row.waitFor({ state: 'visible', timeout: 15_000 });
+        await settle(page, '#feedNew');
+      };
+      await assertBoundary(false);
+      await openPanel(page, '浏览与播放');
+      const toggle = page.locator('#containHomeScrollSetting');
+      assert.equal(await toggle.isChecked(), false);
+      await toggle.check();
+      await page.locator('html[data-contain-home-scroll]').waitFor({ state: 'attached', timeout: 5_000 });
+      await closeSettings();
+      await assertBoundary(true);
+      await row.evaluate((element) => { element.scrollLeft = 180; });
+      assert.ok(await row.evaluate((element) => element.scrollLeft > 0), '限制横滑范围后新作行应仍可滚动');
+      await assertBoundary(true);
+
+      await page.reload({ waitUntil: 'load' });
+      await row.waitFor({ state: 'visible', timeout: 15_000 });
+      await assertBoundary(true);
+      await openPanel(page, '浏览与播放');
+      assert.ok(await toggle.isChecked());
+      await toggle.uncheck();
+      await closeSettings();
+      await assertBoundary(false);
+    } finally {
+      await context.close();
+    }
+  });
+
   /* 首页「未入库的新作」那一排会自己横着走，每一帧都发一次 scroll。手机上侧栏是抽屉，
      两枚弹层一打开就碰上它；演示库没有订阅，这一排由拦下的 `/api/feeds/discoveries`
      画出来（字段以 `src/peach/web_feeds.py` 为准）。夹具关了动效，自动滚动不起步，
      所以这里亲手滚它，发出的是同一种 scroll。 */
   it('390px 下侧栏两枚弹层不随别处那一排横滚收起，整页滚动才收', { timeout: 60_000 }, async () => {
-    const opened = await visit(browser, '/', MOBILE);
+    const opened = await visit(browser, '/', MOBILE, page => stubHomeDiscoveries(page, homeDiscoveries));
     try {
-      const items = Array.from({ length: 12 }, (_, index) => ({
-        id: index + 1, code: `DEMO-${String(index + 1).padStart(3, '0')}`, title: `演示新作 ${index + 1}`,
-        studio: '演示厂牌', release_date: '2026-09-01', has_cover: false, cover_url: '', link: '', read: false,
-      }));
-      await opened.page.route((url) => url.pathname === '/api/feeds/discoveries', (route) => route.fulfill({
-        status: 200, contentType: 'application/json', body: JSON.stringify({ items }),
-      }));
-      await opened.page.reload({ waitUntil: 'load' });
       const row = opened.page.locator('#feedNew .feednewrow');
       await row.waitFor({ state: 'visible', timeout: 15_000 });
       await settle(opened.page);
@@ -460,7 +535,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
         await openPanel(opened.page);
         for (const section of ['外观与导航', '浏览与播放', 'JAV 与新作', '搜索与推荐', '内容显示']) {
           await opened.page.locator(PANEL).getByRole('tab', { name: section, exact: true }).click();
-          const subheadings = ({ '浏览与播放': ['作品列表', '播放'], 'JAV 与新作': ['作品显示', '新作显示'] } as
+          const subheadings = ({ '浏览与播放': ['作品列表', '首页', '播放'], 'JAV 与新作': ['作品显示', '新作显示'] } as
             Record<string, string[] | undefined>)[section];
           if (subheadings) {
             const headings = await opened.page.locator(`${PANEL} [data-setting-group]:not([hidden]) [data-settings-subheading]`)
@@ -527,7 +602,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
         const want = getComputedStyle(primary);
         const expected = [want.backgroundColor, want.backgroundImage, want.color];
         primary.remove();
-        const trigger = node.querySelector('[data-sidebar-add-trigger]')!, add = node.querySelector('[data-sidebar-add]')!;
+        const trigger = node.querySelector('button[aria-haspopup="listbox"]')!, add = node.querySelector('[data-sidebar-add]')!;
         const face = getComputedStyle(add);
         return {
           height, trigger: getComputedStyle(trigger).height, add: face.height,
@@ -541,7 +616,7 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       assert.equal(shown.cursor, 'pointer');
 
       /* 一项一项加回去，直到清单里没有可加的入口。 */
-      const add = row.locator('[data-sidebar-add]'), trigger = row.locator('[data-sidebar-add-trigger]');
+      const add = row.locator('[data-sidebar-add]'), trigger = row.locator('button[aria-haspopup="listbox"]');
       for (let left = 30; left > 0 && await add.isEnabled(); left -= 1) await add.click();
       assert.equal(await trigger.isDisabled(), true, '全部入口都加回侧栏之后触发器还能点');
       assert.ok((server.settings.sidebarOrder as string[]).length > ORDER.length, '加回的入口没有写进数据库');
@@ -587,6 +662,31 @@ describe('设计决定：设置、口味、统计与筛选玻璃', () => {
       assert.deepEqual(opened.problems, []);
     } finally {
       await opened.close();
+    }
+  });
+
+  it('导航顺序两张卡片的内容与卡片四边留出同样的内边距', { timeout: 60_000 }, async () => {
+    for (const viewport of [DESKTOP, MOBILE]) {
+      const opened = await openHome(browser, viewport);
+      const { page } = opened;
+      try {
+        await openPanel(page);
+        const block = page.locator(`${PANEL} [data-setting-block]:has(#sidebarOrderTitle)`);
+        await block.waitFor({ state: 'visible', timeout: 10_000 });
+        // 量的是卡片里实际内容的外包框，不是包裹层：包裹层自己的内边距算在框里，量出来就是 0。
+        const insets = await block.evaluate((node) => [...node.querySelectorAll('[data-setting-card]')].map((card) => {
+          const content = document.createRange();
+          content.selectNodeContents(card.firstElementChild!);
+          const outer = card.getBoundingClientRect(), inner = content.getBoundingClientRect();
+          return [inner.top - outer.top, outer.right - inner.right, outer.bottom - inner.bottom, inner.left - outer.left]
+            .map(Math.round);
+        }));
+        assert.equal(insets.length, 2);
+        assert.deepEqual(insets[1], insets[0], `${viewport.name}：两张卡片的内边距不一致`);
+        for (const side of insets[1]) assert.ok(side >= 8, `${viewport.name}：内容贴着卡片边缘 ${JSON.stringify(insets)}`);
+      } finally {
+        await opened.close();
+      }
     }
   });
 

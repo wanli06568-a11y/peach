@@ -10,6 +10,8 @@ from .related import rank_related
 from .taste_preferences import preference_profile, preference_score
 from .genre_decisions import load_genre_decisions
 from .jav_discovery_metadata import discovery_metadata, source_number
+from .user_messages import UserValueError, message_fields
+from .table_filters import column_filters, in_range
 from .web_state import path_version
 from .web_jav_detail import _source_fields, discovery_cover_url, visible_actors, source_performer_refs
 
@@ -149,7 +151,7 @@ def w_jav_discovery_metadata(contract, body):
     """
     action = str(body.get("action") or "start")
     if action not in ("start", "refresh", "cancel"):
-        raise ValueError("action 只能是 start、refresh 或 cancel")
+        raise UserValueError("api.javDiscovery.invalidMetadataAction")
     metadata = discovery_metadata(contract)
     if action == "cancel":
         job = metadata.cancel(body.get("job_id") or None)
@@ -166,18 +168,32 @@ def w_jav_discovery_metadata(contract, body):
 
 def _job_response(job):
     public_job = {key: value for key, value in job.items() if key not in ("codes", "error")}
-    public_job["message"] = _metadata_message(job)
-    public_job["error"] = public_job["message"] if job["status"] == "failed" else ""
+    message = message_fields(_metadata_message(job))
+    public_job.update(message)
+    failed = job["status"] == "failed"
+    public_job.update(error=message["message"] if failed else "",
+                      error_code=message["message_code"] if failed else "",
+                      error_params=message["message_params"] if failed else {})
     return {"metadata_job": public_job, **({"poll_after_ms": 3000} if job["status"] == "running" else {})}
 
 
-def _metadata_message(job):
-    messages = {"running": "正在读取作品资料", "complete": "作品资料读取完成", "failed": "作品资料未取得",
-                'cancelling': '正在取消作品资料读取', 'cancelled': '已取消作品资料读取'}
-    reasons = {"request_budget": "本轮请求预算已用完", "byte_budget": "本轮流量预算已用完",
-               "time_budget": "本轮时间预算已用完", "source_cooldown": "来源暂时不可用，已停止读取",
-               "cancelled": "已停止读取作品资料"}
-    return reasons.get(job.get("stop_reason"), messages.get(job["status"], "作品资料未取得"))
+#: 作品资料读取任务的状态说明：先看停止原因，再看状态。
+METADATA_STATUS_MESSAGES = {
+    "running": "jobMessage.webJavDiscovery.reading", "complete": "jobMessage.webJavDiscovery.complete",
+    "failed": "jobMessage.webJavDiscovery.unfetched", "cancelling": "jobMessage.webJavDiscovery.cancelling",
+    "cancelled": "jobMessage.webJavDiscovery.cancelled",
+}
+METADATA_STOP_MESSAGES = {
+    "request_budget": "jobMessage.webJavDiscovery.requestBudget", "byte_budget": "jobMessage.webJavDiscovery.byteBudget",
+    "time_budget": "jobMessage.webJavDiscovery.timeBudget", "source_cooldown": "jobMessage.webJavDiscovery.sourceCooldown",
+    "cancelled": "jobMessage.webJavDiscovery.stopped",
+}
+
+
+def _metadata_message(job) -> str:
+    """任务此刻那一句的 code。"""
+    return METADATA_STOP_MESSAGES.get(job.get("stop_reason"),
+                                      METADATA_STATUS_MESSAGES.get(job["status"], "jobMessage.webJavDiscovery.unfetched"))
 
 
 DISCOVERY_SORTS = ("taste", "release_date", "source_score", "duration", "code")
@@ -295,6 +311,8 @@ def q_jav_discoveries(contract, args):
 RELEASE_PAGE_SIZE = 24
 #: 新作的三个筛选维度：每部的女优（解析后的规范名）、厂牌（规范名）与标签。
 RELEASE_FACETS = ("performer", "studio", "tag")
+RELEASE_RANGE_COLUMNS = {"release": ("date", "release_date"), "dur": ("number", "duration"),
+                         "score": ("number", "source_score")}
 
 
 #: 新作的排序：发行时间（默认）、来源评分、时长、番号、口味，`random` 是「换一批」。
@@ -333,35 +351,87 @@ def q_jav_releases(contract, args):
     出现过的女优、厂牌与标签；每个维度的计数按「文字与其他维度已生效、本维度不计」的行集算，
     计数为 0 的不列。
 
-    筛选结果里还有从没读过来源资料的（`metadata_state` 为 pending），就为它们起一轮资料读取，与「发现」
-    共用同一个有预算的后台任务；读过但没取到的不在此列，不会每次打开都重试。`metadata_job_id` 是轮询。
+    只读：筛选结果里从没读过来源资料的（`metadata_state` 为 pending）只报个数（`metadata_unread`），
+    读取由 `w_jav_release_metadata` 起停，与「发现」共用同一个有预算的后台任务，进度由
+    `/api/jav/discoveries/metadata` 单独轮询。每问一次都把全部候选重算一遍，不该拿它当进度轮询。
     """
     try:
         size = max(1, min(int(args.get("size") or RELEASE_PAGE_SIZE), 100))
         page = max(1, int(args.get("page") or 1))
     except (TypeError, ValueError):
         size, page = RELEASE_PAGE_SIZE, 1
-    sort = args.get("sort") if args.get("sort") in RELEASE_SORTS else "release_date"
-    descending = args.get("direction") != "asc"
-    matches = _release_matcher({facet: str(args.get(facet) or "").strip() for facet in RELEASE_FACETS},
-                               str(args.get("q") or "").strip().casefold())
     with contract.read_connection() as connection, entities.memoized_resolution():
-        rows = _release_order(_release_rows(contract, connection, taste=sort == "taste"), sort, descending,
-                              str(args.get("seed") or ""))
+        rows, shown, matches, sort, descending = _release_listing(contract, connection, args)
+        if args.get('column') == 'release':
+            dates = {row["release_date"] for row in shown
+                     if in_range(row.get("release_date"), {}, "date")}
+            return {"column": "release", "date_values": sorted(dates)}
+        if args.get('column'):
+            facet = {'people': 'performer', 'studio': 'studio', 'tags': 'tag'}.get(args['column'])
+            if facet is None:
+                raise ValueError('invalid release facet column')
+            query, offset, limit = web_catalog.column_page(args)
+            return _release_facet(contract, rows, facet, matches, query=query, offset=offset, limit=limit, paged=True)
         facets = {facet: _release_facet(contract, rows, facet, matches) for facet in RELEASE_FACETS}
-        shown = [row for row in rows if matches(row)]
         picked = shown[(page - 1) * size:page * size]
         wanted = wants.wanted_keys(connection, (web_catalog.normalise_code_key(row["code"]) for row in picked))
     states = feed_followup.cover_states(contract, picked)
     for row in picked:
         row["wanted"] = web_catalog.normalise_code_key(row["code"]) in wanted
+        if row.get('studio'):
+            row['studio_ref'] = {'name': row['studio'], 'has_logo': contract.has_logo(row['studio']),
+                                 'logo_version': contract.logo_version(row['studio'])}
         row.update(has_cover=contract.has_cover(row["code"]), cover_frame=contract.cover_frame(row["code"]),
                    cover_version=contract.cover_version(row["code"]), poster_box=contract.poster_box(row["code"]),
                    **web_feeds.cover_state_fields(states, row["code"]))
     return {"items": picked, "total": len(shown), "candidate_total": len(rows), "page": page, "size": size,
             "sort": sort, "direction": "desc" if descending else "asc",
             "facets": {"performers": facets["performer"], "studios": facets["studio"], "tags": facets["tag"]},
-            **_release_metadata(contract, shown, args.get("metadata_job_id"))}
+            "metadata_unread": len(_release_unread(shown)), **_current_job(contract)}
+
+
+def _release_listing(contract, connection, args):
+    """新作全集（已排序）与按筛选条件留下的那些；列表与「读取资料」共用，读的是同一批。"""
+    sort = args.get("sort") if args.get("sort") in RELEASE_SORTS else "release_date"
+    descending = args.get("direction") != "asc"
+    matches = _release_matcher({facet: str(args.get(facet) or "").strip() for facet in RELEASE_FACETS},
+                               str(args.get("q") or "").strip().casefold(),
+                               column_filters(args.get('column_filters'), {'people', 'studio', 'tags'},
+                                              {key: kind for key, (kind, _) in RELEASE_RANGE_COLUMNS.items()}))
+    rows = _release_rows(contract, connection, taste=sort == "taste" and not args.get('column'))
+    if not args.get('column'):
+        rows = _release_order(rows, sort, descending, str(args.get("seed") or ""))
+    return rows, [row for row in rows if matches(row)], matches, sort, descending
+
+
+def _release_unread(shown):
+    """从没读过来源资料的那几部；读过但没取到的不在此列，不会每次打开都重试。"""
+    return [row["code"] for row in shown if row.get("metadata_state") == "pending"]
+
+
+def _current_job(contract):
+    job = discovery_metadata(contract).current()
+    return _job_response(job) if job else {}
+
+
+def w_jav_release_metadata(contract, body):
+    """新作页的「读取资料」：`start` 为当前筛选结果里从没读过的那几部起一轮读取，`cancel` 停下当前这一轮。
+
+    与「发现」共用一个任务：一轮在跑时 `start` 只回它的快照。从没读过的作品没有缓存可用，
+    所以按 `refresh` 起，不沿用上一轮那批番号。
+    """
+    action = str(body.get("action") or "start")
+    if action not in ("start", "cancel"):
+        raise UserValueError("api.javDiscovery.invalidReleaseMetadataAction")
+    metadata = discovery_metadata(contract)
+    if action == "cancel":
+        job = metadata.cancel(body.get("job_id") or None)
+        return _job_response(job) if job else {"metadata_job": None}
+    with contract.read_connection() as connection, entities.memoized_resolution():
+        _rows, shown, _matches, _sort, _descending = _release_listing(contract, connection, body)
+    unread = _release_unread(shown)
+    job = metadata.ensure(unread, refresh=True) if unread else metadata.current()
+    return _job_response(job) if job else {"metadata_job": None}
 
 
 def _release_rows(contract, connection, *, taste):
@@ -385,17 +455,33 @@ def _release_rows(contract, connection, *, taste):
     return rows
 
 
-def _release_matcher(chosen, query):
+def _release_matcher(chosen, query, columns=None):
     """筛选判据：文字匹配番号、标题、出演、厂牌与标签，三个维度各按所选值；`skip` 的那一维不看。"""
     def matches(row, skip=None):
         if query and query not in " ".join([row["code"] or "", row["title"] or "", row["performers"], row["studio"] or "",
                                             *row["tags"]]).casefold():
             return False
-        return all(not value or facet == skip or value in _release_values(row, facet) for facet, value in chosen.items())
+        if not all(not value or facet == skip or value in _release_values(row, facet) for facet, value in chosen.items()):
+            return False
+        for column, selection in (columns or {}).items():
+            if column in RELEASE_RANGE_COLUMNS:
+                kind, field = RELEASE_RANGE_COLUMNS[column]
+                if not in_range(row.get(field), selection["range"], kind):
+                    return False
+                continue
+            exclude = isinstance(selection, dict)
+            values = selection['exclude'] if exclude else selection
+            facet = {'people': 'performer', 'studio': 'studio', 'tags': 'tag'}[column]
+            accepted = [value.removeprefix('performer:') for value in values] if column == 'people' else values
+            if facet != skip:
+                overlap = bool(set(accepted).intersection(_release_values(row, facet)))
+                if (exclude and overlap) or (not exclude and not overlap):
+                    return False
+        return True
     return matches
 
 
-def _release_facet(contract, rows, facet, matches):
+def _release_facet(contract, rows, facet, matches, *, query='', offset=0, limit=24, paged=False):
     """一个维度的筛选项：本维度不计、其余条件生效的行集里出现过的值与部数，部数多的在前。"""
     counts, first = {}, {}
     for row in rows:
@@ -404,19 +490,25 @@ def _release_facet(contract, rows, facet, matches):
                 counts[value] = counts.get(value, 0) + 1
                 first.setdefault(value, row)
     ordered = sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))
+    if query:
+        search, parameters = web_catalog.column_search(query)
+        with contract.read_connection() as connection:
+            matched_ids = {row[0] for row in connection.execute(
+                "SELECT e.id FROM entity e WHERE e.kind=? AND " + search, [facet, *parameters])}
+        ordered = [(name, count) for name, count in ordered if query.casefold() in name.casefold()
+                   or (facet == 'performer' and any(ref.get('id') in matched_ids for ref in first[name]['performer_refs']
+                                                   if ref['name'] == name))]
+    more = len(ordered) > offset + limit
+    ordered = ordered[offset:offset + limit]
     if facet == "performer":
-        return [{**next(ref for ref in first[name]["performer_refs"] if ref["name"] == name), "count": count}
-                for name, count in ordered]
-    if facet == "studio":
-        return [{"name": name, "count": count, "has_logo": contract.has_logo(name), "logo_version": contract.logo_version(name)}
-                for name, count in ordered]
-    return [{"name": name, "count": count} for name, count in ordered]
-
-
-def _release_metadata(contract, shown, job_id):
-    """筛选结果里从没读过来源资料的那几部起一轮读取；`job_id` 是轮询。没有要读的也没在轮询就不回任务。"""
-    unread = [row["code"] for row in shown if row.get("metadata_state") == "pending"]
-    if not unread and not job_id:
-        return {}
-    job = discovery_metadata(contract).ensure(unread, refresh=bool(unread), job_id=job_id)
-    return _job_response(job) if job else {}
+        people = [{**next(ref for ref in first[name]["performer_refs"] if ref["name"] == name),
+                   "avatar_code": first[name]['code'], "count": count} for name, count in ordered]
+        with contract.read_connection() as connection:
+            web_catalog.attach_entity_aliases(connection, people)
+        options = people
+    elif facet == "studio":
+        options = [{"name": name, "count": count, "has_logo": contract.has_logo(name), "logo_version": contract.logo_version(name)}
+                   for name, count in ordered]
+    else:
+        options = [{"name": name, "count": count} for name, count in ordered]
+    return {'items': options, 'has_more': more, 'next_offset': offset + len(options) if more else None} if paged else options

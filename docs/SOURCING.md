@@ -167,7 +167,7 @@ Wiki 与视频作品资料无关。
 | uncensored | 日期式番号、`HEYZO-1380`、Tokyo-Hot 的 `n0780` | （证据指着一本道时）1pondo → avbase → javbus → javdb → avsox | r18dev：无码番号在它上面没有 |
 | fc2 | `FC2` 开头的商品号，与没归一的 `FC-43768` 这种短写法 | javdb → fc2 → fc2cmadb → fc2ppvdb → javten → javarchive | r18dev、avbase 与 javbus 对 FC2 没有有效产出；fc2club 仍可由用户点名 |
 | kmib | `KOREAN_MIB_PREFIXES` 里的前缀 | 一家都不问 | 全部：番号与日本片同形，问回来的是别的作品 |
-| other | 有码形状，但路径带国产标记（`OTHER_SYSTEM_MARKS`：国产、网红、兔子先生、麻豆……）或文件名是欧美片站写法（`wankzvr-elena-koshka-GFE-180`） | 一家都不问，也不问封面 | 全部：Peach 没接这些体系的来源 |
+| other | 有码形状，但路径带国产标记（`OTHER_SYSTEM_MARKS`：国产、网红、兔子先生、麻豆……）或文件名是欧美片站写法（`wankzvr-elena-koshka-GFE-180`） | 跳过番号采集链 | 全部：这些来源使用不同的作品身份 |
 | unsure | 有码形状，本机证据里有字母段却没有这个号的完整写法（`UWFr85dczsVeysGg.mp4` 读成 `UWFR-085`） | avbase → javbus → javdb，一遍 | 片商站、r18dev、dmm：号多半读错了，官方档只会查空 |
 
 容易问错的几处：
@@ -179,7 +179,17 @@ Wiki 与视频作品资料无关。
 - **三家片商站只问自家番号。** Prestige、FALENO、DAHLIA 对任何番号都会发请求，所以只有番号字母前缀在
   `metadata_routes.MAKER_EVIDENCE` 里、或账本厂牌与路径写着这家时才问它；有一家认了就不再问 `makers`。
   `makers` 按 amane 自带的片商表路由，前缀不在表里时桥内零 HTTP，只花一次子进程（约 0.8 秒）。
-- **国产、欧美归 `other`，一家都不问。** 认得出的停在这里，认不出的仍按有码问。里番没有判据，不单列。
+- **国产、欧美归 `other`。** 已识别作品跳过番号采集链。欧美发行方目前有下述独立采集入口。
+
+### 欧美发行方作品
+
+扫描与采集从视频文件名读取已接入厂牌、发行日及场景文字。Vixen Media Group 的公开目录按片名或完整出演者艺名搜索，按厂牌、发行日期和本地文字筛选，唯一命中后再核对官方详情。录入全名或精确片名有助于消除同日作品的歧义。标题、厂牌、出演者、发行日及类别作为资产候选进入人工复核，来源以厂牌和场景标识保存。没有海报时仍可复核资料。已有封面和本地配套海报优先，缺图时才下载确认场景的官方海报。
+
+采集受媒体库的资料和封面选项、断网与请求预算控制。文件名识别、查询候选和身份确认分别处理，参考 [Stash 的资料采集说明](https://docs.stashapp.cc/in-app-manual/scraping/)。
+
+Vixen 搜索和详情必须返回完整的作品身份字段。缺字段、无效日期或损坏的结果列表报告接口失败。升级后仅释放 Vixen 来源的旧缺失缓存，下一次采集可以重新查询。已有快照、候选、人工资料和其他来源的缓存继续保留。
+
+在「来源和凭证」分别配置 StashDB 或 ThePornDB 的 API 密钥后，其他厂牌也可走资料和封面采集。来源按发行方官网、StashDB、ThePornDB 顺序查询。ThePornDB 查找场景和长片，也支持用于长片的「厂牌 - 片名（年份）」文件名。Peach 使用文件名或已登记的厂牌、发行日和原文片名。查询只发送匹配所需的名称和年份，厂牌、日期及名称须唯一匹配，详情须返回同一作品 ID。资料进入复核，已有影片可运行「仅补全影片资料」，保留账本原有字段和封面。[StashDB 连接说明](https://docs.stashapp.cc/metadata-sources/stash-box-instances/) · [ThePornDB API](https://api.theporndb.net/docs)
 
 候选来源（未接入，等实际缺口出现再接）：sokmil、kingdom.vc、km-produce、fantia（要 Cookie）、jav321、javlibrary，
 出自 2026-10-01 对 Javinizer-Go、mdcz、AMMDS 等元数据引擎的调研（ADR-0092）。
@@ -225,8 +235,8 @@ Wiki 与视频作品资料无关。
 - 封面那一步接着用资料那一步的快照：r18.dev 快照里的作品 JSON 直接给出原图地址，社区那几家的快照直接交给
   图源印证；手上有一张候选宽到 700 就不再问 r18.dev 与 MGS（`best_cover` 的 `sites_when_needed`）。r18.dev
   不在这个番号的链上时，封面那一步也不问它。
-- 浏览器来源（FC2PPV-DB、JAVten）一条请求给 45 秒，不按剩余预算往下裁。第一次弹验证窗口时等人点的那段
-  时间记进 `LibraryMetadataProvider.excused`，不算进这部片的动作预算（ADR-0065 第二条）。
+- 浏览器来源（FC2PPV-DB、JAVten）一条请求给 45 秒，不按剩余预算往下裁。窗口模式下等人点验证的那段时间
+  记进 `LibraryMetadataProvider.excused`，不算进这部片的动作预算（ADR-0065 第二条）；无窗口模式不等人点。
 
 ### 手动替换一条链
 
@@ -252,6 +262,8 @@ Wiki 与视频作品资料无关。
 - **社区档 `amane`**：avsox，以及只能由覆盖点名的 fc2club、freejavbt、airav。链上合成一档，一次子进程并发
   问完。上游报的 `rate_limited` 按 429 那一档、`cloudflare_*` 与 `ip_banned` 按 403 那一档写进同一份冷却记录；
   正在冷却的站不带进子进程。
+  AVSOX 与 FreeJavBT 的日期式番号必须连分隔符一起匹配。AVSOX 的下划线日期号还需本机厂牌证据与来源厂牌一致。
+  证据不足时记录身份未确认。旧快照按同一判据检查，未经确认的旧候选仍可人工复核，也允许重新采集。
 - **官方档 `amane_official`**（ADR-0048，每个站只有一个归属）：`makers`（amane 的 `official`，二十九家片商
   官网）、`prestige`、`faleno`、`dahlia`、`mgstage`，是有码与素人链官方档的第一家。分级是 official，结算上
   片商站排在 dmm 与 r18.dev 之前。
@@ -288,7 +300,7 @@ Wiki 与视频作品资料无关。
 | 站 | 状态 | 位置 | 说明 |
 | --- | --- | --- | --- |
 | JavBus | 已套契约 | `sources/javbus.py` | 年龄门归 `auth_required`；404 与番号对不上归 `not_found` |
-| javdb | 已套契约 | `sources/javdb.py` | 刮削登记 `JavDBPublicSource`：匿名接口搜索与详情两跳，解析器名 `javdb-api`，类别经 `javdb_genres` 按 id 换回详情页原词，搜索无命中归 `not_found`、同番号多个作品归 `parse_error`、接口冷却抛 `SourcePaused`（ADR-0144）。详情页解析 `JavDBSource` 只留给视频预览：登录页归 `auth_required`，详情页番号与搜索结果不一致归 `parse_error`；主机间隔 3 秒进配置 |
+| javdb | 已套契约 | `sources/javdb.py` | 刮削登记 `JavDBPublicSource`：匿名接口搜索与详情两跳，解析器名 `javdb-api`，类别经 `javdb_genres` 按 id 换回详情页原词，搜索无命中归 `not_found`、同番号多个作品归 `parse_error`（ADR-0144）；接口冷却或未取得时改读详情页，解析器名 `javdb-page`（ADR-0160）。详情页解析 `JavDBSource` 也供视频预览：登录页归 `auth_required`，详情页番号与搜索结果不一致归 `parse_error`；主机间隔 3 秒进配置 |
 | fc2club、freejavbt、airav、avsox | 已套契约（经桥） | `metadata_amane.py` | amane 的十六档 reason 经 `AMANE_REASONS` 一对一翻成契约细档，先套进 `SiteRecord` 再投影；`SITE_CONFIGS` 只持有站名、界面名与档位，主域与 Cookie 由 amane 管 |
 | makers、prestige、faleno、dahlia、mgstage | 已套契约（经桥） | `metadata_amane.py` | 档位 `official`（`OFFICIAL_SITES`）；`http_error` 带 401/403 经 `contract_reason` 归 `auth_required`；prestige 的 `release` 进 `extra['delivery_date']` |
 | AVBase | 已套契约 | `sources/avbase.py` | 搜索页一跳，从 `__NEXT_DATA__` 里挑出本作与它自己的商品条目；搜索无命中归 `not_found`，Cloudflare 验证页归 `cloudflare_challenge`，别的结构对不上归 `parse_error`；不给时长，`runtime` 留空 |
@@ -338,13 +350,17 @@ JavDB 没给演员、给了企划名义，或名字没有本机身份依据时�
 
 所以这两站的页由本机浏览器打开（`peach.browser_transport`，ADR-0065）：
 
-1. Peach 拉起用户机器上的 Chrome，没有才用 Edge（InPrivate）。独立 profile 放在 `peach-data/secrets/browser/`，
-   窗口在屏幕外。
+1. Peach 拉起用户机器上的 Chrome，没有才用 Edge（InPrivate）。独立 profile 放在 `peach-data/secrets/browser/`。
+   后台模式在「来源与采集 → 采集浏览器」里选，存在 `peach-data/secrets/scraping-browser.json`：
+   默认「保留窗口」，窗口开在屏幕外；「无窗口」以 `--headless=new` 运行，不创建桌面窗口。
+   主动发起的浏览器登录始终开在屏幕内。
 2. 导航到地址。落到验证页就等它自己过（一般 3～25 秒，不用人点）。自动阶段最多等
    `min(40 秒, 这条请求的 timeout)`。
-3. 没过就把窗口顶到前面让人点一下，再等两分钟；这两分钟不受 timeout 约束。同一站弹过没点就不再弹。
-4. 还没过，按 `blocked_pause` 整站冷却（15 分钟起翻倍到 6 小时），链照常往下走。
-5. 过了就把最终地址、状态码与文档读回来。
+3. 验证持续 `min(15 秒, 自动时限)` 后清除该站 cookie 并重载一次，再等自动时限。
+4. 还没过：无窗口模式直接进第 5 步。保留窗口模式在 `/healthz` 的浏览器提醒里登记这一站，再等两分钟让人点；
+   窗口留在屏幕外、不顶到前台，人从任务栏点开它时才放回屏幕内。同一站等过没人点就不再等，直到哪次页面正常打开。
+5. 还没过就清空验证页，按 `blocked_pause` 整站冷却（15 分钟起翻倍到 6 小时），链照常往下走。
+6. 过了就把最终地址、状态码与文档读回来。
 
 其他规则：
 
@@ -452,8 +468,11 @@ minnano-av 也在 Cloudflare 后面，但对 HTTP 客户端是间歇拦截：202
   `apidd.spthgb.com`。一个主机连不上、回非 200 或回的不是 JSON，就只冷却这一个（403/429 冷却 15 分钟，其余
   60 秒），同一请求交给下一家；三家都在冷却才整源停。签名常量从网页前端读不到时改用 App 那一套签名与请求参数，
   一小时后再回头读网页前端。
+- 接口冷却或未取得（2026-11-10 起三家主机都回 `JWTVerificationError` 要求登录）时，刮削那一问改读 javdb.com
+  搜索页与详情页（ADR-0160），按下一条详情页的主机间隔排队，每部片两页；缺失、歧义与预算仍按接口的结论。
 - 详情页那一路（视频预览）的主机间隔由用户定：`library_processing.SOURCE_INTERVALS` 里 `javdb.com` 与
-  `jdbstatic.com` 都是 3 秒，两个主机要一起改。这份间隔由 `SOURCE_LIMITER` 整个进程共用，问同一主机仍按一条队排。
+  `jdbstatic.com` 都是 3 秒，两个主机要一起改。这份间隔由 `SOURCE_LIMITER` 整个进程共用，问同一主机仍按一条队排；
+  补女优资料取 javdb 女优页、详情页视频预告和订阅源也排在这条队里，几条同时跑合计仍是每分钟 20 页。
 - **FC2 的商品号在综合索引中只问 JavDB**（`community_catalog.community_sources_for`）。匿名接口能够提供完整作品元数据；FC2 先查它，字段不足再查专站。AVBase 与 JavBus 不进入 FC2 默认链。
 - 一轮采集的长短约等于 javdb 请求数乘接口间隔。`HostLimiter` 等的是「距上次满 N 秒」，别家的
   往返落在这个窗口里被吸收，所以跳过两家省的是配额和撞 Cloudflare 的次数，不是时间；改成并行也省不出时间。
@@ -572,7 +591,7 @@ Instagram 的独立用户登录会话未取得，自动适配器不进正式依�
   有空格、括号内逗号分隔、两侧都是罗马字」。同一个字面形状在账本里还用于厂牌消歧（`AV DEBUT（本物人妻）`）、
   角色出处（`アスナ(SAO)`）、接稿状态和去重后缀，只能靠这条签名收窄。
 - `XX XX` 是来源节点文字重复，不是合法别名。person 名进入 CSV、兼容字段或 `upsert_asset_entity` 之前先收敛
-  完整重复串；清理时同时审计 `asset.creator`、`演员:` 标签和 `entity_alias`。
+  完整重复串；清理时同时审计 `asset.creator`、`performer:` 标签和 `entity_alias`。
 - 判断「账本已经有这个名字」要连罗马字一起看，不能用 `peach.entities.name_chain`。那条链按设计剔掉罗马字
   （拿罗马字去日文站查是白跑），拿它当「已有」判据会把 `entity_alias` 里明摆着的 `Rin Natsuki` 再报一遍新别名。
   要全量就直接读 `canonical_name` 加 `entity_alias`。
@@ -587,6 +606,8 @@ Instagram 的独立用户登录会话未取得，自动适配器不进正式依�
   记录，不给一次点击删掉。
 - 自由文本保存到别名表；`canonical_name` 是页面显示的人物或厂牌名称，只能从该档案已有的名字中选择
   （`/api/entity-name`）。
+- 女优或厂牌要添加的写法已经是另一条实体的统称时，`/api/entity-alias` 不写别名，而是返回两边身份和直接作品数。
+  资料页据此先确认是否合并；其他实体种类仍按撞名错误处理，不能从这个入口跨类合并。
 - 头像图库按整条名字链逐个查、取并集，所以少一行别名就少一批候选。同一个人常按好几种写法各存一批，命中即停
   会让排在后面那几个名下的图整批出不来。
 
@@ -594,6 +615,9 @@ Instagram 的独立用户登录会话未取得，自动适配器不进正式依�
 
 - `entity(kind, normalized_name)` 的唯一约束冲突通常不是 bug，而是同一人新旧艺名的信号。合并走
   `peach.entities.merge_entity`：保留作品多的一侧，迁移关系、别名、外部引用、链接和搜索词，旧称全留作别名。
+- 资料页的 `/api/entity-merge` 只受理成对的女优或厂牌合并。界面按直接作品数保留多的一侧，相同时保留当前页；
+  写入前备份整库，在同一事务内迁移关系、同步扁平投影并检查新增外键违规。该入口不合并头像、人物图或厂牌标识文件，
+  也不支持跨类或一次合并三条。
 - 被并入的 id 在 `entity_redirect` 留一条墓碑指向保留的一侧，链式合并写入时压平成一跳；关注源、Feed 订阅与
   发现关联随合并改指。按 id 取数的入口（`/entity-image`、换头像、Feed 发现、复核候选）经
   `entities.resolve_entity_id` 先认活实体、再认墓碑；目标实体被删时触发器删掉指向它的墓碑。
@@ -601,7 +625,7 @@ Instagram 的独立用户登录会话未取得，自动适配器不进正式依�
 - creator 与 performer 跨类重复不用「作品多的一侧」规则。只有两边非空作品集合完全相同，并且 performer 别名
   精确命中 creator 名、或 creator 名由 performer 本名与账号别名组成时，才自动归并。
 - `r18:performer`／`javbus:performer` 是正式发行的出演元数据，保留 performer；通用 `performer` 是压平后的兼容
-  断言，保留 creator。合并要同步 `asset.creator` 与 `演员:` 投影，否则已删的实体仍会在详情页伪造链接。
+  断言，保留 creator。合并要同步 `asset.creator` 与 `performer:` 投影，否则已删的实体仍会在详情页伪造链接。
 - `merge_entity` 的两个陷阱：sqlite 连接默认 `foreign_keys=OFF`，子表行必须在函数内显式 DELETE；计数用
   `SELECT changes()`，不用连接累计的 `total_changes`。合并不可逆，合并后 `PRAGMA foreign_key_check` 应为 0。
 
@@ -729,7 +753,7 @@ Instagram 的独立用户登录会话未取得，自动适配器不进正式依�
   中文名；末尾成串的裸 `@A @B @C` 是互推，`📷：@X` 是摄影师，都不建。
 - **发行平台既不是厂牌也不是创作者。** FC2、myfans 这类是卖东西的地方，站上有实际卖主（出品者）的那个账号才是
   creator。平台本身只能当来源／平台实体，链接按 `catalog` 登记，不给它找「厂牌官网」：
-  `studio_sites.PLATFORM_ENTITIES` 直接判「不适用（发行平台）」，一个请求都不发，也不静默跳过。
+  `studio_sites.PLATFORM_ENTITIES` 直接判 `platform`（不适用：发行平台），一个请求都不发，也不静默跳过。
 - 账本里有些 FC2 作品标着女优、有些评论里提到人，那是 **performer** 身份，不能顺手把平台记成创作者。一旦记了，
   这个平台下所有卖主的作品都会挂到同一个「创作者」名下，和给聚合目录打统一标签是同一类事故。
 - 转载渠道水印不是创作者水印，目录名也可能是伪装。判定优先级：画面水印 > 作品名联网反查 > 文件名文本。
@@ -1264,14 +1288,14 @@ AV 厂牌 Logo 的来源是厂牌自己的社交账号头像：社交头像天�
   声明的图标和 header。有官网的一概不走：账本里的社媒绝大多数挂在艺人身上，混进来就成了运营的自拍。twimg 的头像地址不带签名。
 - **共享主机守卫。** 主机级发现只代表主机，代表不了同一主机路径下的频道：`bangbros.com/websites/` 下三个厂牌的 official 链接会
   坍缩成同一个主机，取到站点模板的通用 favicon。所以链接带非根路径时，
-  `studio_icons.py` 给 `site_icons.best_mark(accept=...)` 挂守卫：`site_icons.HOST_SCOPE` 的候选不算数，判词 `平台通用图标`，证据写明
+  `studio_icons.py` 给 `site_icons.best_mark(accept=...)` 挂守卫：`site_icons.HOST_SCOPE` 的候选不算数，判词 `shared-icon`（平台通用图标），证据写明
   主机、哪一份和 sha256。`/link-mark` 本来就按主机（`cache_key` 也按主机），不受这条约束。
 - **可达性探测要扛住 TLS 抖动。** `install_entity_links.resolves` 对传输层异常重试三次，状态码一次成局。`site_logos.logo_images`
   丢掉 `data:` 懒加载占位图，它顶着标识的 class，取字节又打不开。
 - **Instagram 头像**：`--avatars` 读本机 `peach-data/state/agency-avatars.json`，是人工地址输入，不是通用解析器；地址发现与
   字节下载分开验证，取图边界见 [来源采集](SOURCING.md) 与 [ADR-0024](adr/0024-mark-manifest-not-bundled-bytes.md)。
 - **字标补白**：方标一个都没做成、却取回过短边 ≥ `MIN_SHORT_EDGE` 的宽扁字标时，用 `peach.images.bake_square` 烤成方图装上，判词
-  `字标补白`，`content_aspect` 照记。同一份方图再出一行 `logo`（判词 `ok`）装进 `<safe>.logo.img`，否则大位会回落到 `<safe>.img`
+  `padded-wordmark`（字标补白），`content_aspect` 照记。同一份方图再出一行 `logo`（判词 `ok`）装进 `<safe>.logo.img`，否则大位会回落到 `<safe>.img`
   （BangBus 页顶上就会挂母品牌 BANGBROS）。人工指定的 logo 来源做成时优先；留第一份而不是最大的一份，因为 `best_mark` 的遍历
   顺序已经是「覆盖表 → 声明 → 根路径猜测」。BangBus、BangBros18 的字标取自 `bangbros.com/websites` 服务端渲染进 HTML 的
   `*_LOGO` 资产（注意 `/` 转义）；MonstersOfCock 没有对应资产，记**未取得**，继续用现有的 `MonstersOfCock.img`，不用推测顶替。
@@ -1290,12 +1314,12 @@ AV 厂牌 Logo 的来源是厂牌自己的社交账号头像：社交头像天�
 | 判词 | 含义与下一步 |
 | --- | --- |
 | `ok` | 可装 |
-| `字标补白` | 可装，见上 |
-| `只有小图标` | FC2 全站只有 16×16，该去找更大的资产 |
-| `平台通用图标` | 见「共享主机守卫」 |
-| `仍是字标` | 没有合格方标 |
-| `未取得` | 一份字节都没取回，`Fetcher` 自己数取回几份才判得出来 |
-| `无官网链接` | 先补链接 |
+| `padded-wordmark`（字标补白） | 可装，见上 |
+| `small-icon-only`（只有小图标） | FC2 全站只有 16×16，该去找更大的资产 |
+| `shared-icon`（平台通用图标） | 见「共享主机守卫」 |
+| `still-wordmark`（仍是字标） | 没有合格方标 |
+| `missed`（未取得） | 一份字节都没取回，`Fetcher` 自己数取回几份才判得出来 |
+| `no-site-link`（无官网链接） | 先补链接 |
 
 只有前两档会被 `--install` 写盘。`best_mark` 只回结果不回理由，退回原因由 `SquareMark` 就地记下，否则复核件上只剩一个空判词。
 

@@ -161,8 +161,7 @@ class UnregisteredWorktreeTests(unittest.TestCase):
     工作树被回收后目录可能留在原地，成了一份看不出区别的旧副本——在里面跑 git
     全部作用于主检出的 master。`peach-worktrees/` 是 `create` 的落点，也是智能体被告知
     要去干活的地方，所以它和 `.claude/worktrees/` 同一条判据。别的会话此刻可能正合法地
-    占着一个工作树，所以判据是「有没有登记」而不是「有没有目录」，登记过的放行，
-    本测试也从不删东西。
+    占着一个工作树，所以同时核对共享目录内其他仓库的登记。测试只检查归属。
     """
 
     def _git(self, *args: str) -> str:
@@ -172,27 +171,57 @@ class UnregisteredWorktreeTests(unittest.TestCase):
             self.skipTest(f"git 不可用或不是仓库：{done.stderr.strip()}")
         return done.stdout
 
+    @staticmethod
+    def _registered_paths(output: str) -> set[pathlib.Path]:
+        return {
+            pathlib.Path(line[len("worktree "):]).resolve()
+            for line in output.split("\0")
+            if line.startswith("worktree ")
+        }
+
+    def _registered_in_own_repository(self, candidate: pathlib.Path) -> bool:
+        if not (candidate / ".git").exists():
+            return False
+        done = subprocess.run(
+            ["git", "worktree", "list", "--porcelain", "-z"], cwd=candidate,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+        return done.returncode == 0 and candidate.resolve() in self._registered_paths(done.stdout)
+
     def test_no_unregistered_directory_lingers_in_either_worktree_root(self):
         # `--git-common-dir` 在工作树里指向主检出的 `.git`，在主检出里是相对路径，
         # 所以统一按 REPO 解析再取上一级。只 clone 了 peach-app 的机器上两个落点都可能
         # 不存在，不存在的那一个跳过。
         common = pathlib.Path(self._git("rev-parse", "--git-common-dir").strip())
         main = (REPO / common).resolve().parent
-        registered = {
-            pathlib.Path(line[len("worktree "):]).resolve()
-            for line in self._git("worktree", "list", "--porcelain").splitlines()
-            if line.startswith("worktree ")
-        }
+        registered = self._registered_paths(self._git("worktree", "list", "--porcelain", "-z"))
         for root in (main.parent / "peach-worktrees", main / ".claude" / "worktrees"):
             if not root.is_dir():
                 continue
             residue = sorted(child.name for child in root.iterdir()
-                             if child.is_dir() and child.resolve() not in registered)
+                             if child.is_dir() and child.resolve() not in registered
+                             and not self._registered_in_own_repository(child))
             self.assertEqual(
                 residue, [],
                 f"{root} 下有未登记的工作树残留：`prune --apply` 扫空目录，"
                 "里面还有文件的按它报的路径确认没人在用后手动删",
             )
+
+
+class ScriptExtensionTests(unittest.TestCase):
+    """Node 脚本与测试只用 `.ts` 或 `.js`，不新建 `.mjs`、`.cjs`。
+
+    Node 24 直接运行 `.ts`，前端测试与类型检查也按 `.ts` 读；`.mjs` 既绕过类型检查，
+    又让新脚本照着邻近的旧文件继续用旧扩展名。用户脚本仓库有同一条门槛。
+    """
+
+    def test_no_mjs_or_cjs_files_are_tracked(self):
+        done = subprocess.run(["git", "ls-files", "-z", "*.mjs", "*.cjs"], cwd=REPO, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", check=False)
+        if done.returncode != 0:
+            self.skipTest(f"git 不可用或不是仓库：{done.stderr.strip()}")
+        self.assertEqual([name for name in done.stdout.split("\0") if name], [],
+                         "改成 .ts，由 Node 直接运行；导入写完整文件名")
 
 
 class BundledImageTests(unittest.TestCase):

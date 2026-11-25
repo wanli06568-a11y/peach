@@ -7,7 +7,7 @@
 **An open-source search engine that aggregates content across categories — JAV, anime, movies, comics, and novels, all in one place.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](https://github.com/Zoroaaa/Atlas)
+[![Version](https://img.shields.io/badge/version-1.9.0-blue.svg)](https://github.com/Zoroaaa/Atlas)
 [![Cloudflare](https://img.shields.io/badge/Powered%20by-Cloudflare-orange.svg)](https://www.cloudflare.com/)
 [![Frontend](https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-green.svg)](/)
 [![Backend](https://img.shields.io/badge/Backend-Hono%20%2B%20TypeScript-blue.svg)](/)
@@ -22,6 +22,7 @@
 ## Table of Contents
 
 - [Quick Access](#-quick-access)
+- [v1.9.0 Highlights](#v190-highlights)
 - [Project Documentation](#-project-documentation)
 - [Project Features](#-project-features)
 - [Technology Stack Overview](#️-technology-stack-overview)
@@ -42,6 +43,15 @@
 
 </div>
 
+## v1.9.0 Highlights
+
+- **Streamlined mobile home**: search, account entries and discover entries only; full lists move to dedicated pages, cutting the home from about 7 screens to 1.5.
+- **Global desktop sidebar**: search, discover, dashboard, community and admin share one accordion sidebar with a single expanded group; the avatar menu keeps only account and preference actions.
+- **Discover pages**: recommended, recently hot, TOP250, tags and actresses each get a dedicated page with a shared header, white card and labelled actions.
+- **Library-first media clicks**: clicking a work on discover or the follow feed checks the local library first; magnets open the detail, otherwise users get search or JavBus refresh actions.
+- **History aligned with favorites**: covers, local detail cards and no redundant per-row search button.
+- **Rankings and retry governance**: TOP250 and ranking archives retain daily snapshots; 30-day retries spread across Asia/Shanghai calendar days.
+
 ## Project Documentation
 
 The project uses a modular documentation system, where each specialized documentation is maintained independently.
@@ -52,8 +62,9 @@ The project uses a modular documentation system, where each specialized document
 |----------|------|------|
 | **Configuration Documentation** | Frontend configuration, backend configuration, environment variables, proxy services, database configuration, role permission configuration | [docs/config.md](docs/config.md) |
 | **Deployment Guide** | Environment requirements, local development, backend deployment, frontend deployment, database configuration, FAQ | [docs/deploy.md](docs/deploy.md) |
-| **Version Changelog** | Complete version change records: v1.0.0 (first public release), v1.1.0 (anime & movie search + architecture upgrade), v1.2.0 (comic search + architecture optimization), v1.3.0 (novel search + aggregation view + observability), v1.4.0 (JAV actress search + data storage management + community improvements), **v1.5.0 (unified workbench + trilingual i18n + rankings & recommendations)** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
+| **Version Changelog** | Complete version change records: v1.0.0 (first public release), v1.1.0 (anime & movie search + architecture upgrade), v1.2.0 (comic search + architecture optimization), v1.3.0 (novel search + aggregation view + observability), v1.4.0 (JAV actress search + data storage management + community improvements), v1.5.0 (unified workbench + trilingual i18n + rankings & recommendations), v1.6.0 (help center + unified notification inbox + email delivery), v1.7.0 (library-first JAV search + tag recommendations + PWA/mobile + single-Worker deployment), v1.8.0 (multilingual query aliases + entity follows + local library detail cards + D1 read reduction), **v1.9.0 (streamlined mobile home + global desktop sidebar + discover pages + library-first clicks)** | [docs/CHANGELOG.md](docs/CHANGELOG.md) |
 | **GitHub Push Guide** | Git operation process, submission specifications, branch management, GitHub Actions automatic deployment configuration | [docs/github_push.md](docs/github_push.md) |
+| **Client Packaging & Signing** | Windows/Android client shells, version numbering rules, Android/Windows signing keys, release flow | [docs/app-packaging.md](docs/app-packaging.md) |
 
 ### Frontend Specialized Documentation
 
@@ -66,11 +77,11 @@ The project uses a modular documentation system, where each specialized document
 ### Core Advantages
 
 #### 1. Open-Source Search Engine with Aggregated Content
-- **JAV Search**: Aggregates metadata from DMM/FANZA and searches magnets from JavBus/JavDB, with a new actress search submode (v1.4.0 new, data source JavBus)
-- **Anime Search**: Aggregates data from Bangumi, Mikan, and ShowRSS, including subtitles (nyaa source disabled due to deployment environment restrictions, v1.4.0 adjusted)
+- **JAV Search**: Aggregates metadata from DMM/FANZA and searches magnets from JavBus/JavDB, with a new actress search submode (v1.4.0 new, data source JavBus). Code searches hit the local collection first when magnets exist, and the detail card offers a one-click JavBus refresh that writes back to the local collection. Directors, studios, publishers, series and tags open browsable work lists that are written back to the local library (v1.8.0).
+- **Anime Search**: Aggregates data from Bangumi, Mikan, and DMHY, including subtitles (nyaa source disabled due to deployment environment restrictions, v1.4.0 adjusted)
 - **Movie Search**: Aggregates metadata from TMDB, YTS, EZTV, and TPB, including seeds and magnets
-- **Comic Search**: Aggregates metadata from MangaDex and 13 other search sources
-- **Novel Search**: Aggregates book metadata from Anna's Archive and TXT direct links from Qishu (v1.3.0 new)
+- **Comic Search**: Aggregates metadata from MangaDex and MangaUpdates plus 13 search sources
+- **Novel Search**: Aggregates book metadata from Anna's Archive and TXT direct links from Qishu (v1.3.0 new; Qishu now served from qishuxia.com)
 - **Unified Experience**: All five categories are accessible from a single entry, with search results aggregated from multiple sources
 
 #### 2. Modern Technology Architecture
@@ -80,7 +91,7 @@ The project uses a modular documentation system, where each specialized document
 - **Zustand State Management**: A lightweight state management solution with automatic persistent storage
 
 #### 3. Cloud-Native Edge Computing
-- **Cloudflare Full-Stack Deployment**: Utilizes Cloudflare Pages for frontend, Workers for backend, and D1 for database, all in a fully serverless architecture
+- **Cloudflare Full-Stack Deployment**: A single Cloudflare Worker serves both the static frontend (Workers Static Assets) and the API, with D1 for the database — fully serverless and deployed from one pipeline
 - **Global CDN Acceleration**: Leverages Cloudflare's 300+ global edge nodes for user-proximity access
 - **Zero Operational Costs**: No need to purchase servers; the free tier can support small to medium-sized applications
 - **Automatic Elastic Scaling**: Automatically scales during peak traffic, eliminating concerns about server crashes
@@ -90,6 +101,10 @@ The project uses a modular documentation system, where each specialized document
 - **Comprehensive Email Verification**: Includes registration verification, password reset, email change, and account deletion, all with email confirmation
 - **Multi-Layer Security Mechanisms**: Features login failure lock, verification code frequency limits, temporary email blacklists, and security event logs
 - **RBAC Permission System**: Implements a four-level role permission system (Super Admin, Administrator, User, Guest) with fine-grained permission control
+
+#### 5. Notification & In-Product Help (v1.6.0)
+- **Unified Notification Center**: Community interactions, actress follow updates, and site announcements share one inbox, one unread badge, and one set of in-app / email preferences
+- **Built-in Help Center**: `/help` documents every user-facing module, with feature overviews, step-by-step guides, and per-category caveats
 
 ### Technical Highlights
 
@@ -113,7 +128,7 @@ TypeScript → Type safety, interface definition, generic constraints
 Cloudflare Workers → Edge computing, V8 isolation environment, zero cold start
 Cloudflare D1 → SQLite-compatible, globally distributed, with automatic backup
 JWT (jose) → Standardized authentication, support for multiple algorithms
-Resend → Modern email service with high deliverability and real-time tracking
+Cloudflare Email Sending / Mailtrap / Resend / Brevo → Transactional email with provider priority and daily quotas
 ```
 
 ### User Experience
@@ -137,7 +152,7 @@ Resend → Modern email service with high deliverability and real-time tracking
 
 | Category | Data Source | Description |
 |----------|--------|------|
-| **JAV** | DMM/FANZA / JavBus / JavDB / **JavBus (actress profiles, v1.4.0 new)** | Adult film metadata + magnet aggregation + actress profile search |
+| **JAV** | DMM/FANZA / JavBus / JavDB / **JavBus (actress profiles, v1.4.0 new)** | Adult film metadata + magnet aggregation + actress profile search (JAV search, not code-only search) |
 | **Anime** | Bangumi / Mikan / ShowRSS | Anime metadata + subtitle groups (nyaa source disabled due to deployment environment restrictions, v1.4.0 adjusted) |
 | **Movie** | TMDB / YTS / EZTV / TPB | Movie/TV series metadata and seed resources |
 | **Comic** | MangaDex / 13 search sources | Comic metadata and resource aggregation |
@@ -221,6 +236,15 @@ Category (large category)        Classification (subcategory)         Source (so
 - **Search History**: Automatically record search history (with cover thumbnail), support clear and delete
 - **Data Sync**: Cross-device synchronization of favorites, history, and settings
 - **Data Export**: Support export personal data (JSON format)
+- **Favorites & History Pagination**: Server-side pagination with totals; console statistics are aggregated server-side (v1.6.0)
+
+#### Notification Center (v1.6.0)
+- **One Inbox**: Follow updates for any followed entity — actress, director, studio, publisher, series or tag (`follow.new_work` / `follow.release_soon`) — plus community likes / comments / favorites / report results, and site announcements, merged into `/dashboard/notifications`
+- **Read-Time Announcement Merge**: Announcements stay in `site_announcements`; the inbox merges them on read and only stores each user's read/dismissed state in `user_announcement_reads`
+- **Per-Type Preferences**: Independent in-app and email switches for every notification type; email cannot be enabled before the address is verified
+- **Email Verification Entry**: The notification preferences page can send and verify an email code without leaving the page
+- **Inbox Actions**: All / unread views, mark as read, delete one, clear all read, and an unread badge in the navigation bar
+- **Test Email**: Send a test message from the preferences page (rate limited to once per minute per user)
 
 ### 3. Community Features
 
@@ -233,7 +257,9 @@ Category (large category)        Classification (subcategory)         Source (so
 #### Interactive Features
 - **Comment Rating**: Publish reviews on search sources to help others choose
 - **Like/Favorite**: Like quality search sources and collect them in personal list
-- **Report Mechanism**: Report违规内容, with admin processing
+- **Report Mechanism**: Report inappropriate content, with admin processing
+- **View De-duplication (v1.6.0)**: The same user viewing the same post only increments `view_count` once per 24 hours (author self-views never count); schema in `database/migrations/0003_community.sql`
+- **Unified Notifications (v1.6.0)**: Likes, comments, favorites, and report results are delivered to the unified notification inbox; the separate community notification tab and its legacy endpoints were removed
 
 #### Contribution Statistics
 - **Personal Contribution**: View number of shared search sources, download count, and rating
@@ -264,6 +290,12 @@ Category (large category)        Classification (subcategory)         Source (so
 - **Data Storage Management**: Search results asynchronously persisted to DB with deduplication, multi-source merging; browse / hide / cleanup stale data by type, with statistics overview (v1.4.0 new)
 - **Community Review**: Review user-shared search sources
 - **Report Processing**: Process user-reported content
+- **Announcement Management**: Publish, edit, and delete announcements; publishing enqueues announcement emails, and deleting removes pending queue entries (v1.6.0)
+
+#### Email Operations (v1.6.0)
+- **Email Send Logs**: Admin page lists every message with type, status, user, IP, and error details (`GET /api/config/email/logs`)
+- **Email Queue**: Inspect pending / sent / skipped / failed digest tasks, including the last failure reason (`GET /api/config/email/queue`)
+- **Unified Sender**: All transactional and notification mail goes through one sender with Cloudflare Email Sending, Mailtrap, Resend, or Brevo; provider priority, per-provider daily quotas, logging, and rate-limit metadata are configurable from the admin console
 
 #### System Monitoring
 - **Dashboard**: One-view system operation status and user activity
@@ -271,7 +303,7 @@ Category (large category)        Classification (subcategory)         Source (so
 - **Behavior Logs**: User operation behavior record and analysis
 - **Configuration Management**: Dynamic modification of system configuration without redeployment
 
-### 6. JAV Ranking Function
+### 6. Recently Hot / TOP250
 
 #### Weekly / Monthly Rankings
 - **JavDB Weekly / Monthly**: censored and uncensored rankings, 20 entries per tab
@@ -284,9 +316,16 @@ Category (large category)        Classification (subcategory)         Source (so
 - **Multi-Source Data**: Support multi-source data aggregation display
 - **Login Required**: Need user login authentication to access
 
+### 7. Help Center (added in v1.6.0, kept in sync with features)
+
+- **Route**: `/help`, linked from the main navigation
+- **Categories**: Getting started (overview / interface & navigation / first steps / clients), Discover (Discover pages / For You / Recently Hot / TOP250 / tags / actresses), search & browse, content categories (including the Sources Catalog), item details (local library card / online playback), community, follows, notifications & email, Account Center (overview / statistics / settings), account security, general notices, FAQ & troubleshooting
+- **Structure**: Every section follows “feature overview + step-by-step guide + caveats”; FAQ sections focus on troubleshooting steps
+- **Consistency**: User-facing changes must update all three languages in the same change, guarded by `frontend/src/pages/help/__tests__/helpContent.test.ts`; see `AGENTS.md` section 7
+
 ## Technology Stack Overview
 
-**Frontend Layer (v1.5.0)**
+**Frontend Layer (v1.6.0)**
 - React 19 + TypeScript
 - Vite / Tailwind CSS / Zustand / React Router
 - AnimeSearchResultPanel / MovieSearchResultPanel
@@ -295,9 +334,11 @@ Category (large category)        Classification (subcategory)         Source (so
 - JavActressResultsPanel + ActressesPanel (v1.4.0)
 - DataStorageTab (v1.4.0)
 - Workbench components + trilingual i18n (v1.5.0)
-- Deployment: Cloudflare Pages
+- HelpCenterPage + help content definitions (v1.6.0)
+- Notification bell / inbox / preferences pages (v1.6.0)
+- Deployment: Cloudflare Workers (Workers Builds, Git-connected)
 
-**Provider Layer (v1.5.0)**
+**Provider Layer (v1.6.0)**
 - SearchProvider interface + ProviderRegistry
 - anime-provider (Bangumi / Mikan / ShowRSS)
 - movie-provider (TMDB / YTS / EZTV / TPB)
@@ -306,24 +347,24 @@ Category (large category)        Classification (subcategory)         Source (so
 - jav-provider (Metadata / Magnet + Actress submode)
 - recommendation / ranking services (v1.5.0)
 
-**Backend Service Layer (v1.5.0)**
+**Backend Service Layer (v1.6.0)**
 - Hono Framework / TypeScript
 - Cloudflare Workers / D1
-- JWT authentication (jose) / Resend
+- JWT authentication (jose) / Cloudflare Email Sending / Mailtrap / Resend / Brevo
 - D1 persisted rate limiting (v1.3.0)
 - Google OAuth (v1.3.0)
 - Data storage management (v1.4.0)
 - opencc Simplified-to-Japanese conversion (v1.4.0)
 - Search tier quotas + JavDB rankings (v1.5.0)
-
-[See Complete Architecture Design](docs/backend-frontend-tree.md)
+- Unified notification service + follow feed + email sender/queue/log (v1.6.0)
+- Monorepo shared package: TypeScript `paths` + Vite alias point directly at `packages/shared/src` (v1.6.0)
 
 ## Quick Start
 
 ### Environment Requirements
 
 - **Node.js**: >= 18.0.0
-- **pnpm**: >= 8.0.0
+- **npm**: >= 9 (the repository uses npm workspaces; `package-lock.json` is committed at the root)
 - **Cloudflare Account**: For deploying Workers and D1 database
 - **Wrangler CLI**: Cloudflare development tool (>= 3.x)
 
@@ -334,27 +375,31 @@ Category (large category)        Classification (subcategory)         Source (so
 git clone https://github.com/Zoroaaa/Atlas.git
 cd Atlas
 
-# Install dependencies
-pnpm install
+# Install dependencies (npm workspaces)
+npm install
 
-# Initialize database (including v1.3.0 new novel search sources, v1.4.0 new data storage tables)
-npx wrangler d1 create atlas-db
-npx wrangler d1 execute atlas-db --file=database/01_schema_core.sql
-npx wrangler d1 execute atlas-db --file=database/02_schema_search.sql
-npx wrangler d1 execute atlas-db --file=database/07_data_search_sources.sql
-npx wrangler d1 execute atlas-db --file=database/11_schema_data_storage.sql
+# Create the D1 database and keep the returned database_id for backend/wrangler.toml
+npx wrangler d1 create codeseek
 
-# Local development
-pnpm dev
+# Apply schema migrations (tracked in d1_migrations; reruns are no-ops)
+npm run db:migrate --workspace=backend
+
+# Only for a brand-new environment: import default business data.
+# Never run this against production that has already been tuned.
+npm run db:seed --workspace=backend
+
+# Local development (two terminals; frontend runs on :3000 and proxies /api to :8787)
+npm run dev --workspace=backend
+npm run dev --workspace=frontend
 
 # Production deployment
-pnpm build && cd backend && npx wrangler deploy
+npm run build --workspace=frontend
+npm run deploy --workspace=backend
 ```
 
 [See Detailed Deployment Guide](docs/deploy.md)
 [See Configuration Instructions](docs/config.md)
-[See Complete API Documentation](docs/api/index.md)
-[See v1.5.0 Changelog](docs/CHANGELOG.md)
+[See v1.9.0 Changelog](docs/CHANGELOG.md)
 
 ## Performance Optimization
 
@@ -406,6 +451,10 @@ But you must:
 ### Technical Platforms
 - **[Cloudflare](https://www.cloudflare.com/)** - providing an excellent edge computing platform
 - **[GitHub](https://github.com/)** - code hosting and collaboration platform
+- **[Cloudflare Email Service](https://developers.cloudflare.com/email-service/)** - email sending
+- **[Mailtrap](https://mailtrap.io/)** - email sending service
+- **[Brevo](https://www.brevo.com/)** - email sending service
+
 - **[Resend](https://resend.com/)** - email sending service
 
 ### Open Source Community
