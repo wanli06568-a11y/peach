@@ -82,6 +82,7 @@
     "filterAndSort": "Filter and sort",
     "readout_one": "{{count, number}} match · showing {{shown, number}}",
     "readout_other": "{{count, number}} matches · showing {{shown, number}}",
+    "search": "Find on this page",
     "showAll": "Show all",
     "views": "Views",
     "viewsAndTags": "Views and tags"
@@ -250,6 +251,9 @@
     "viewImages": "View images"
   },
   "detailQueue": {
+    "filter": "Filter queue",
+    "filterEmpty": "No library videos match this filter.",
+    "firstFilterMatches": "First {{count}} matching videos",
     "editPlaylist": "Edit playlist",
     "editionCount_one": "{{count, number}} edition",
     "editionCount_other": "{{count, number}} editions",
@@ -328,6 +332,8 @@
     "searchOrCreate": "Search or create",
     "createNamed": "Create “{{name}}”",
     "searching": "Searching",
+    "entityNoMatches": "No matching profiles",
+    "entitySearchFailed": "Couldn't search profiles. Try again.",
     "removeNamed": "Remove {{name}}",
     "clearNamed": "Clear {{field}}",
     "userCreated": "Custom"
@@ -367,6 +373,7 @@
     "onlineMediaType": "Online media type",
     "photos": "Photos",
     "removeChip": "Remove {{label}}",
+    "search": "Find in these videos",
     "shuffle": "Shuffle",
     "sourceName": "Source: {{source}}",
     "watchStatus": "Watch status"
@@ -619,7 +626,26 @@
     "taste": "Taste {{score}}",
     "worthALook": "Worth a look"
   },
+  "javOnline": {
+    "coveredCount": "{{shown, number}} shown · {{total, number}} on DMM",
+    "coverUnverified": "Some covers could not be checked",
+    "facetScope": "Options and counts are from this page. Selecting one searches the entire DMM catalog.",
+    "failed": "Couldn't load the online catalog",
+    "filterPerformer": "Filter by {{name}}",
+    "loading": "Searching DMM for works",
+    "localSort": "Sorted on this page",
+    "noCoveredWorks": "No works with published covers on this page",
+    "noPageMatches": "No matching works on this page",
+    "pageFilters": "Filtered on this page",
+    "noMatches": "No matching works in the DMM catalog",
+    "pageLimit": "DMM allows browsing the first {{count, number}} pages",
+    "pageStatus": "Status filter for this page",
+    "performerPage": "DMM performer page",
+    "preOrder": "Preorder",
+    "released": "Released"
+  },
   "javSearch": {
+    "filterOnlinePage": "Filter this page",
     "filterRecommended": "Filter recommendations",
     "filterReleases": "Filter new releases",
     "filterWants": "Filter wants"
@@ -653,6 +679,7 @@
     "discover": "Discover",
     "label": "JAV sections",
     "newReleases": "New releases",
+    "online": "Online catalog",
     "wants": "Wants"
   },
   "javWant": {
@@ -874,10 +901,12 @@
     "moreActions": "More actions",
     "nameRequired": "Enter a playlist name.",
     "newPlaylistLabel": "New playlist",
+    "noMatches": "No matching playlists",
     "open": "Open playlist {{name}}",
     "renamed": "Playlist renamed",
     "saveName": "Save name",
     "savedFromMix": "Saved from Mix",
+    "search": "Filter playlists",
     "untitled": "Untitled playlist"
   },
   "rangeFilter": {
@@ -935,6 +964,7 @@
     "recommendedVideos": "Recommended videos",
     "removeHistory": "Remove “{{query}}” from history",
     "shuffleGroup": "Shuffle {{group}}",
+    "suggestionsFor": "Suggestions for {{label}}",
     "tabsLabel": "Suggestions by type",
     "updateTimeNotFound": "Update time not found",
     "viewAllVideos_one": "View {{count, number}} video",
@@ -1078,6 +1108,11 @@
     "providedBy": "English subtitles from SubtitleCat, may be machine-translated",
     "readingFiles": "Reading subtitle files",
     "resetStyle": "Reset",
+    "timing": "Subtitle timing",
+    "timingEarlier": "Earlier by 0.5 s",
+    "timingLater": "Later by 0.5 s",
+    "timingReset": "Reset offset",
+    "timingValue": "{{seconds}} s",
     "searchFailed": "Subtitle search failed",
     "searchOnline": "Search English subtitles",
     "searching": "Searching subtitles",
@@ -1085,10 +1120,10 @@
     "turnOn": "Turn on subtitles"
   },
   "sortControls": {
-    "customize": "Customize sort options",
-    "reset": "Restore default sort options",
+    "customize": "Customize filters and sorting",
+    "reset": "Restore default order",
     "syncFailed": "Saved on this device. Sync failed. {{error}}",
-    "title": "Sort options"
+    "title": "Filters and sorting"
   },
   "tagCategories": {
     "appearance": "Appearance",
@@ -1189,7 +1224,7 @@
     "expandItem": "Expand {{title}}",
     "filteredOnly": "Showing filtered results only",
     "loading": "Loading video wall",
-    "nowPlaying": "Now playing · {{number}}",
+    "nowPlaying": "Now playing",
     "openSearch": "Open search",
     "searchLabel": "Search video wall",
     "searchPlaceholder": "Search videos",

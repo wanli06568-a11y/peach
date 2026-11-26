@@ -21,7 +21,7 @@ import type { DuplicatesProps } from '../bundle';
 import { runBulkAction, type BulkAction, type BulkHost } from '../components/bulk-action';
 import { cardClass } from '../components/card';
 import { EmptyState } from '../components/empty-state';
-import { FilterGlassRows, FilterActionButton, SelectAllButton } from '../components/filter-glass';
+import { FilterGlassRows, FilterActionButton, FilterSearch, SelectAllButton } from '../components/filter-glass';
 import { useQueueSort } from '../components/queue-sort';
 import { SortKeys } from '../entity-filter/entity-filter-page';
 import { Note } from '../components/note';
@@ -33,6 +33,7 @@ import { ComparisonText } from '../review/comparison-text';
 import { SourceLabel } from '../components/source-label';
 import { spriteGlyph } from '../components/sprite-glyph';
 import { TRASH_KEY } from '../data-cleanup/data-cleanup';
+import { duplicatesSkeleton } from '../../management-skeletons';
 import { cloudLocations, fetchMediaSources, MEDIA_SOURCES_KEY } from '../media-sources';
 import { queryClient } from '../query';
 import { SourceMark } from '../settings/section';
@@ -150,17 +151,19 @@ function FileRow({ file, reference, openItem, selected, onSelect, onTrash, busy 
           data-drop="self" data-fallbacks={file.has_cover ? thumbnail : undefined}
           className="absolute inset-0 size-full object-contain" />
       </button>
-      <span className="flex min-w-0 items-center gap-2 max-duplicate-narrow:col-start-2 max-duplicate-narrow:-col-end-1">
+      <span className="flex min-w-0 items-start gap-2 max-duplicate-narrow:col-start-2 max-duplicate-narrow:-col-end-1">
         {onSelect ? <Checkbox slot={null} aria-label={t('cleanup:duplicates.selectFile', { name: file.name })}
           isSelected={selected} onChange={onSelect} /> : null}
-        <FilenameComparison value={file.name} reference={reference?.name} onOpen={open} />
-        {file.is_largest || file.is_longest || file.is_new
-          ? <span className="flex flex-none gap-1">
-              {file.is_new ? <i className={`${MARK} not-italic bg-background-primary-hover text-text-primary`}>{t('cleanup:duplicates.newCopy')}</i> : null}
-              {file.is_largest ? <i className={`${MARK} not-italic bg-background-primary-hover text-text-secondary`}>{t('cleanup:duplicates.largest')}</i> : null}
-              {file.is_longest ? <i className={`${MARK} not-italic bg-(--keep)/22 text-(--keep)`}>{t('cleanup:duplicates.longest')}</i> : null}
-            </span>
-          : null}
+        <span className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
+          <FilenameComparison value={file.name} reference={reference?.name} onOpen={open} />
+          {file.is_largest || file.is_longest || file.is_new
+            ? <span className="flex max-w-full flex-wrap gap-1">
+                {file.is_new ? <i className={`${MARK} not-italic bg-background-primary-hover text-text-primary`}>{t('cleanup:duplicates.newCopy')}</i> : null}
+                {file.is_largest ? <i className={`${MARK} not-italic bg-background-primary-hover text-text-secondary`}>{t('cleanup:duplicates.largest')}</i> : null}
+                {file.is_longest ? <i className={`${MARK} not-italic bg-(--keep)/22 text-(--keep)`}>{t('cleanup:duplicates.longest')}</i> : null}
+              </span>
+            : null}
+        </span>
       </span>
       <span className={`${MONO} flex min-w-0 items-center gap-1.5`}>
         <SourceMark mark={MEDIA_SOURCE_ICONS[file.location] || 'database'} />
@@ -184,8 +187,12 @@ function DuplicateFileSelection({ children, commit, selecting }: { children: Rea
 export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
   const menu = useWorkContextMenu();
   const [view, setView] = useState<'pending' | 'kept'>('pending');
-  const duplicates = useQuery({ queryKey: DUPLICATES_KEY, queryFn: ({ signal }) => fetchDuplicates(signal) });
-  const kept = useQuery({ queryKey: KEPT_DUPLICATES_KEY, queryFn: ({ signal }) => fetchKeptDuplicates(signal), enabled: view === 'kept' });
+  /* 搜索词进查询键：带词的那一份另存，清空就回到首屏预取的那一份；换词时先留着上一份结果，不闪空。 */
+  const [query, setQuery] = useState('');
+  const duplicates = useQuery({ queryKey: query ? [...DUPLICATES_KEY, query] : DUPLICATES_KEY,
+    queryFn: ({ signal }) => fetchDuplicates(signal, query), placeholderData: previous => previous });
+  const kept = useQuery({ queryKey: query ? [...KEPT_DUPLICATES_KEY, query] : KEPT_DUPLICATES_KEY,
+    queryFn: ({ signal }) => fetchKeptDuplicates(signal, query), enabled: view === 'kept', placeholderData: previous => previous });
   const sources = useQuery({ queryKey: MEDIA_SOURCES_KEY, queryFn: ({ signal }) => fetchMediaSources(signal) });
   const [pending, setPending] = useState('');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -241,7 +248,10 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
   const data = keptView ? kept.data : duplicates.data;
   const failed = keptView ? kept.error : duplicates.error;
   if (!data) {
-    if (keptView && kept.isPending) return <div className="mx-auto w-full max-w-board" />;
+    /* 第一次切到「已保留」要读一趟：沿用整页那张骨架，不让浮层连同下面的分组一起空掉。 */
+    if (keptView && kept.isPending) return <div role="status" aria-label={t('shell:spinner.loading')} aria-busy="true">
+      <div aria-hidden="true" inert dangerouslySetInnerHTML={{ __html: duplicatesSkeleton() }} />
+    </div>;
     return (
       <div className="mx-auto w-full max-w-board">
         <Note tone="error" title={t('cleanup:duplicates.loadFailed')}>{failed ? errorMessage(failed) : t('cleanup:duplicates.listUnavailable')}</Note>
@@ -327,7 +337,8 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
       {/* 首页那副两排玻璃浮层：上排批量动作与换视图，下排读数加「全选本页」。 */}
       <FilterGlassRows label={keptView ? t('cleanup:duplicates.keptLabel') : t('cleanup:duplicates.bulkKeep')}
         topLabel={keptView ? t('cleanup:duplicates.keptLabel') : t('cleanup:duplicates.bulkKeep')}
-        attrs={{ 'data-catalog-frame': '', 'data-filter-frame': '', 'data-duplicates-frame': '' }} bottomClassName="min-h-12"
+        attrs={{ 'data-catalog-frame': '', 'data-filter-frame': '', 'data-duplicates-frame': '' }}
+        bottomClassName="min-h-12"
         top={keptView
           ? <>
               {groups.length
@@ -365,6 +376,8 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
             {' · '}{keptView ? t('cleanup:duplicates.keptDetail', { count: Number(data.files || 0) })
               : t('cleanup:duplicates.summaryDetail', { count: Number(data.files || 0), size: fmtSize(data.reclaimable) })}
           </span>
+          <FilterSearch label={t('cleanup:duplicates.search')} value={query}
+            onQuery={value => { setQuery(value); setPicked(new Set()); setPickedFiles(new Set()) }} />
           {groups.length ? selectPage : null}
         </span>
         <span data-entity-sorts=""><SortKeys sorts={order.sorts} onSort={order.onSort} /></span></>} />
@@ -457,6 +470,9 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
               </section>
             );
           })}</div>
+        : query
+          ? <EmptyState icon={STACK} title={t('cleanup:duplicates.noMatches')}
+              actions={<Button size="small" onClick={() => setQuery('')}>{t('catalog:shared.clearFilters')}</Button>}>{null}</EmptyState>
         : keptView
           ? <EmptyState icon={STACK} title={t('cleanup:duplicates.keptEmptyTitle')}>{t('cleanup:duplicates.keptEmptyBody')}</EmptyState>
           : <EmptyState icon={STACK} title={t('cleanup:duplicates.emptyTitle')}>{t('cleanup:duplicates.emptyBody')}</EmptyState>}

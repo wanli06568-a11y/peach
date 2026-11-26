@@ -14,7 +14,9 @@ import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { AsyncText } from '../components/async-text';
 import { TabCount } from '../components/board-tabs';
 import { cardClass } from '../components/card';
-import { FilterGlassRows, FilterPill } from '../components/filter-glass';
+import { FilterGlassRows, FilterPill, FilterSearch, FilterToolbarControls } from '../components/filter-glass';
+import { SUGGEST_KIND_OF, librarySuggest } from '../search/library-suggest';
+import { FilterDropdown } from '../components/filter-dropdown';
 import { SEGMENTED_GLASS_TRACK, SEGMENT_GLASS } from '../components/segmented';
 import { SelectionDock } from '../components/selection-dock';
 import { spriteGlyph } from '../components/sprite-glyph';
@@ -151,9 +153,13 @@ function statusLabel(name: string, count: number | null | undefined, counted: (c
   return counted(count);
 }
 
-/** 筛选浮层：上排类型药丸，下排读数、按首字跳转与视图切换。只摆数得到的那几类。 */
+const TAG_SUGGEST = { key: 'tags', load: librarySuggest([SUGGEST_KIND_OF.tags!]) };
+
+/** 筛选浮层：上排类型药丸，下排读数、查找、按首字跳转与视图切换。只摆数得到的那几类。 */
 export function TagFilters(
-  { categories, category, online, readout, letters, view, onCategory, onJump, onView, status, actions }: {
+  { categories, category, online, readout, letters, view, onCategory, onJump, onView, status, actions, search }: {
+    /** 下排的查找：标签名里含这个词的才留下。 */
+    search?: { value: string; onQuery(q: string): void };
     categories: readonly (readonly [string, string])[];
     category: string;
     online: boolean;
@@ -173,9 +179,8 @@ export function TagFilters(
 ) {
   const alphaScroll = useHorizontalScroller<HTMLElement>();
   return (
-    <FilterGlassRows label={t('catalog:tagFilters.label')} topLabel={t('catalog:tagFilters.tagType')}
-      top={<>
-        {status ? <div role="group" aria-label={t('catalog:tagFilters.tagStatus')} className="flex flex-none items-center gap-1.75 border-r border-(--glass-low) pr-3">
+    <FilterGlassRows label={t('catalog:tagFilters.label')} topLabel={t('catalog:tagFilters.tagStatus')}
+      top={status ? <div className="flex flex-none items-center gap-1.75">
           {([[false, t('catalog:tagFilters.inUse')], [true, statusLabel(t('catalog:tagFilters.hidden'), status.hiddenCount,
             (count) => t('catalog:tagFilters.hiddenCount', { count }))]] as const).map(([hidden, label]) => <FilterPill key={String(hidden)}
             data-tag-pill="" data-tag-cat="all" pressed={!status.blocked && status.hidden === hidden} onPress={() => status.onChange(Boolean(hidden))}>{label}</FilterPill>)}
@@ -183,17 +188,13 @@ export function TagFilters(
             onPress={status.onBlocked}>{statusLabel(t('catalog:tagFilters.blockedContent'), status.blockedCount,
               (count) => t('catalog:tagFilters.blockedCount', { count }))}</FilterPill> : null}
         </div> : null}
-        {categories.map(([key, label]) => (
-        <FilterPill key={key} data-tag-pill="" data-tag-cat={key === 'all' ? 'all' : tagColorKey(online, key)}
-          pressed={category === key} onPress={() => onCategory(key)}>
-          <Dot />{label}
-        </FilterPill>
-      ))}</>}
       bottom={<>
         <span data-index-readout="" className="flex-none text-caption-1-regular leading-5 whitespace-nowrap text-text-secondary tabular-nums">
           <AsyncText text={readout} busy={readout === undefined}
             placeholder={<span aria-hidden className="skeleton-sheen inline-block h-3.5 w-20 rounded-md" />} />
         </span>
+        {search ? <FilterSearch label={t('catalog:tagManager.filterTags')} value={search.value} onQuery={search.onQuery}
+          suggest={online ? undefined : TAG_SUGGEST} /> : null}
         {actions}
         {letters.length > 1 ? (
           <nav ref={alphaScroll} aria-label={t('catalog:tagFilters.jumpToLetter')} data-alpha-jump=""
@@ -206,8 +207,8 @@ export function TagFilters(
             ))}
           </nav>
         ) : null}
-        <RadioGroup aria-label={t('catalog:tagFilters.tagView')} orientation="horizontal" value={view}
-          onChange={(next) => onView(next as TagView)} className={`ml-auto ${SEGMENTED_GLASS_TRACK}`}>
+        <FilterToolbarControls tools={<RadioGroup aria-label={t('catalog:tagFilters.tagView')} orientation="horizontal" value={view}
+          onChange={(next) => onView(next as TagView)} className={SEGMENTED_GLASS_TRACK}>
           {VIEWS.map(([value, label, symbol]) => {
             const Glyph = spriteGlyph(symbol);
             return (
@@ -216,7 +217,11 @@ export function TagFilters(
               </Radio>
             );
           })}
-        </RadioGroup>
+        </RadioGroup>} fields={<FilterDropdown id="index-tag-category" label={t('catalog:tagFilters.tagType')}
+          active={category !== 'all'} searchable={false}
+          choices={categories.map(([id, label]) => ({ id, label, selected: category === id,
+            leading: <span className="flex shrink-0 items-center" data-tag-cat={id === 'all' ? 'all' : tagColorKey(online, id)}><Dot /></span> }))}
+          onSelect={onCategory} onClear={category === 'all' ? undefined : () => onCategory('all')} />} sorts={null} />
       </>}
     />
   );

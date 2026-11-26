@@ -1,5 +1,7 @@
 # Changelog / 变更日志
 
+[Telegram channel / Telegram 频道](https://t.me/peach_mitao)
+
 Notable changes in each Peach release. Each line puts English first, then ` / `, then Simplified Chinese. GitHub releases show English with a collapsed Chinese section. Sparkle shows the update notes in the preferred supported language. / 本文件记录 Peach 每个发布版本的主要变化。每行英文在前，` / ` 之后是简体中文。GitHub Release 正文显示英文，并附折叠的简体中文段。Sparkle 按首选语言显示英文或简体中文更新日志。
 
 The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Groups are `Added / 新增`, `Changed / 变更`, `Deprecated / 弃用`, `Removed / 移除`, `Fixed / 修复` and `Security / 安全`. / 格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning 2.0.0](https://semver.org/lang/zh-CN/spec/v2.0.0.html)；分组标题见上。
@@ -14,8 +16,19 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Interface**: Find items by name or code in follow sources, JAV subscriptions, playlists, HD upgrades, duplicates, review, junk files and downloads. / **界面**：关注来源、JAV 订阅源、播放列表、高清版、重复文件、复核、垃圾文件与下载任务可按名字或番号查找。
+- **Interface**: Search the follow feed, a person or studio's videos, and past runs in the task center. / **界面**：关注动态、人物与厂牌名下的作品、任务中心的历史记录可以查找。
+- **Interface**: Filter boxes on the roster pages and the JAV sections suggest matching names, labels, tags and codes as you type; the video wall, online catalog and resource search suggest library matches. / **界面**：名册各页与 JAV 分区的筛选框输入时给出人名、厂牌、标签和番号候选；播放墙、在线目录和资源查找给出馆藏候选。
+
 ### Fixed / 修复
 
+- **Library**: Repair, organize and scan no longer skip the healthy file after a stalled one when the file reader is slow to start. / **馆藏**：读盘进程启动慢时，修复、整理与扫描不再把挂死文件之后的正常文件一并跳过。
+- **Interface**: Switching JAV sections keeps the title and tabs in place and slides the selected tab; loading placeholders on Wants, Follow management, Taste, Tasks, Sources and Series match the loaded pages. / **界面**：切换 JAV 分区时标题和页签原地不动、选中底板滑动；想要、关注管理、口味、任务中心、来源和系列页的加载占位与加载后的页面一致。
+- **Interface**: A failed avatar image no longer blanks the page when you leave the JAV library section. / **界面**：头像加载失败后离开 JAV 馆藏分区不再出现页面空白。
+
+- **Interface**: Browse and manage media folders in a full-screen file browser with sorting, search, multi-selection, and a restorable file recycle bin. The browser returns to the same folder after closing video details (#376). / **界面**：浏览文件支持全屏、排序、搜索和多选，可新建目录、重命名、移动及从文件回收站还原。关闭视频详情后返回原目录（#376）。
 - **Library**: Upgrading retries known cover-install failures and rechecks failed QR analysis using saved previews (#820, #794). / **馆藏**：升级后自动补试已知的封面安装失败，并用已有九宫格重查失败的二维码分析（#820、#794）。
 - **Sourcing**: Upgrading reprocesses affected release codes, source failures and old NFO evidence (#788, #789, #431, #816, #725). / **采集**：升级后定向重查受影响的番号、来源失败及旧 NFO 资料（#788、#789、#431、#816、#725）。
 
