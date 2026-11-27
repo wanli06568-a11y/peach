@@ -21,6 +21,8 @@ macOS 安装依赖：`uv sync --locked --python 3.14 --extra macos`。完成后�
 
 ## macOS 独立测试包
 
+首次设置完成后，从菜单栏打开 Peach 会打开或复用原生窗口。点击「反馈」会附上当前 WebKit 视口的截图，原生截图失败时使用 SnapDOM。通过支持标签页捕获的浏览器访问时，反馈入口会请求共享当前标签页。
+
 在 macOS 的项目目录安装构建依赖：
 
 ```sh
@@ -519,6 +521,31 @@ Windows 测试包在 Peach 配置「应用与维护 → 卸载 Peach」里卸载
 
 托盘菜单的状态行会逐个列出每个服务，例如 `HTTP 正常 · HTTPS 异常（状态码 503）`，异常时附上最近一次失败的原因。
 
+### 反馈接收配置
+
+应用内反馈优先使用 [Sentry 配置](DIAGNOSTICS.md#可选远程诊断)。自托管部署可以为运行 Peach 的进程设置以下环境变量，启用 Cloudflare R2 备份。
+
+| 变量 | 用途 |
+| --- | --- |
+| `PEACH_FEEDBACK_R2_ENDPOINT` | Cloudflare R2 的 S3 API HTTPS 地址 |
+| `PEACH_FEEDBACK_R2_BUCKET` | 私有反馈桶的名称 |
+| `PEACH_FEEDBACK_R2_ACCESS_KEY_ID` | 专用 R2 API Access Key ID |
+| `PEACH_FEEDBACK_R2_SECRET_ACCESS_KEY` | 对应的 Secret Access Key |
+
+使用仅限反馈桶的 [R2 对象读写凭据](https://developers.cloudflare.com/r2/api/tokens/)。凭据由部署方在服务端注入。四项配置齐全时，Sentry 未配置或明确拒收的反馈以 `feedback/<反馈编号>.zip` 保存在桶里，可从 Cloudflare 控制台下载。ZIP 包括 `feedback.json` 和图片。接收结果未知时，Peach 返回未确认状态，避免自动向两个目的地重复投递。
+
+如需由 Peach 代发公开 Issue，将 GitHub App 安装到 `peach-mitao/peach`，授予 Issues 写入权限。如果要同步图片，还需授予 Contents 写入权限。在服务端配置以下环境变量。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `PEACH_FEEDBACK_GITHUB_APP_ID` | GitHub App 的数字 ID |
+| `PEACH_FEEDBACK_GITHUB_INSTALLATION_ID` | 此仓库对应的 App 安装 ID |
+| `PEACH_FEEDBACK_GITHUB_PRIVATE_KEY_FILE` | 服务端可读的 PEM 私钥文件路径 |
+
+Peach 用私钥换取限于目标仓库的短期安装令牌。GitHub App 以自己的身份创建 Issue，用户无需登录 GitHub。旧部署也可继续使用 `PEACH_FEEDBACK_GITHUB_TOKEN`，需要同样的仓库权限。
+
+仅单独勾选公开的图片会写入独立的 `peach-feedback-screenshots` 分支，随后以 Issue 评论内的图片显示。首次上传时会创建独立分支。源代码、构建和部署工作流应只接收指定的代码分支。公开图片会进入 Git 历史，勾选前应核对内容。未配置代发或发布失败时，回执显示未同步。Issue 已创建但图片同步未确认时，回执保留 Issue 链接和图片下载入口。
+
 ### 本机诊断
 
 托盘「导出诊断报告」和系统诊断页「下载诊断报告」提供脱敏 ZIP。Windows 托盘导出完成后可打开目录、打开文件或关闭窗口，macOS 菜单栏导出后在访达中选中报告；启动失败时，弹窗给出自动保存的报告位置。报告包含版本、系统信息、选定日志的末尾和可取得的系统检查；配置文件、凭据、Peach 数据库和媒体不进入报告。日志中的网址、本机路径、IP、邮箱和常见凭据字段会脱敏，发送前仍应检查报告内容。
@@ -905,6 +932,12 @@ Windows 托盘在取得单实例锁后启动独立监视器。监视器用 Win32
 - **公开文字检查**：`scripts/check_public_text.py --hook-event` 挂在 Claude 的 `PreToolUse`（Bash、PowerShell）上，同样用 `uv run --no-project`。命令里没有 `gh pr|issue create|edit|comment` 或改评论的 `gh api` 时直接放行；有就把命令连同 `--body-file`、`-F body=@` 引用的文件，对照本机账本（`mode=ro`）检查。成串列出番号、人物或标题片段时退出码 2，理由交给模型改写。`agent_worktree.py integrate` 对 PR 正文和分支提交说明做同一检查，覆盖不走钩子的 Codex。没有账本的机器放行；确需多列时正文写一行 `peach-public-text: <理由>`。手工检查用 `python scripts/check_public_text.py <文件>`。
 - 「检查更新」只 fetch 和比较；「同步开发进度」只做 `merge --ff-only`，不 stash、不 rebase、不 `--force`：并行工作树和主检出共用同一个对象库与 reflog，任何改写历史的操作都会波及其他分支。工作区有改动或两边分叉时，原样报告交给人处理。本地不落后远端或连不上远端时，按构建身份判断打包托盘要不要重建（见「桌面入口与发布」）；这条路径不拦有改动的工作区，因为构建用的就是检出里的代码。
 - 快进涉及 `tray.py`／`menubar.py`／`versioning.py`／`certs.py`／`netwatch.py`／`config.py`／`pyproject.toml` 时，只重启子服务不够，托盘要用 `launchctl kickstart -k` 重启自己：先 `stop_owned()` 再 kickstart，前提是 launchd 报的 pid 等于自己的 pid。
+
+### 发布说明审阅
+
+汇总 `Unreleased` 时，以最后一个公开发布标签的实际行为为基准。用提交主题和 PR 找遗漏，对照上一版与候选提交核实用户看得到的变化。同一功能的新增、改法和同版修正合成最终说明。上版已有的能力只记录本版新增的行为。同一个 PR 包含多项独立变化时可分条。
+
+定版后运行 `python scripts/changelog.py --review <版本> --to build/changelog-review.json`。清单包含上一版原日志、候选与基准的差异入口，以及与每条文字或来源编号相关的历史记录。逐条在 `change` 写明相对上一版的真实变化。发现重复或误列新增时直接修订当前变更日志，再重新生成清单。正式发布和补打标签都核对候选提交、发布基准和最终日志，并拒绝本版重复条目。为较早的固定发布提交生成清单时，用 `--review-ref` 指定提交。
 
 ### 网络与服务细节
 

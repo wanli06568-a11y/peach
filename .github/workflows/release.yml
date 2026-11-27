@@ -294,7 +294,23 @@ jobs:
           cache-dependency-glob: uv.lock
       - name: 创建原生架构构建环境
         run: |
-          uv sync --locked --all-extras --python python
+          sync_args=(--locked --all-extras --python python)
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
+            # Intel 没有 cryptography 官方 wheel。静态链接避免 PyInstaller 合并 Python 与
+            # cryptography 各自使用的同名 OpenSSL dylib。
+            OPENSSL_DIR="$(brew --prefix openssl@3)"
+            export OPENSSL_DIR OPENSSL_STATIC=1
+            sync_args+=(--no-cache --no-binary-package cryptography)
+          fi
+          uv sync "${sync_args[@]}"
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
+            binding="$(.venv/bin/python -c 'from cryptography.hazmat.bindings import _rust; print(_rust.__file__)')"
+            dependencies="$(otool -L "$binding")"
+            if grep -Eq '/lib(ssl|crypto)(\.[0-9]+)*\.dylib' <<< "$dependencies"; then
+              echo "Intel cryptography 必须静态链接 OpenSSL" >&2
+              exit 1
+            fi
+          fi
           uv pip check --python .venv/bin/python
           npm ci --prefix frontend
       - name: 安装固定版本的媒体编译工具
@@ -336,6 +352,7 @@ jobs:
           retention-days: 7
           path: |
             release/*.dmg
+            release/*-corresponding-source.zip
             scripts/smoke_macos.py
             scripts/smoke_desktop.py
 
@@ -387,7 +404,7 @@ jobs:
           test -f "$mount/Peach.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle"
           test ! -e "$mount/Peach.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices"
           lipo "$mount/Peach.app/Contents/MacOS/Peach" -verify_arch '${{ matrix.arch }}'
-          python scripts/smoke_macos.py "$mount/Peach.app"
+          python scripts/smoke_macos.py "$mount/Peach.app" --source-archives release
 
   release:
     name: GitHub 预发布
@@ -421,7 +438,7 @@ jobs:
         run: |
           set -euo pipefail
           uv sync --locked --python python
-          cp macos-candidates/release/*.dmg release/
+          cp macos-candidates/release/*.dmg macos-candidates/release/*-corresponding-source.zip release/
           (cd release && sha256sum ./*.zip ./*-setup.exe ./*.dmg > SHA256SUMS.txt)
           # 源码没有发布公钥且没配私钥时跳过；公钥已随源码发出却缺私钥时失败，不发布未签名的版本。
           printf '%s' "$PEACH_RELEASE_SIGNING_KEY" | .venv/bin/python scripts/sign_release.py --sums release/SHA256SUMS.txt

@@ -89,11 +89,13 @@
     "paused": {
       "config": {
         "hint": "Resumes once the download settings are fixed",
-        "reason": "Cloud drive settings or sign-in problem"
+        "reason": "Download channel is temporarily unavailable"
       },
       "message": "{{reason}}, paused; {{hint}}",
       "network": {
-        "hint": "Resumes once CloudDrive2 is back",
+        "connectionRefused": "CloudDrive2 refused the connection",
+        "hint": "Resumes once the download service is back",
+        "timeout": "Connection to CloudDrive2 timed out",
         "reason": "Can't reach CloudDrive2"
       },
       "quota": {
@@ -281,6 +283,27 @@
         "english-interface": {
           "body": "Pages, messages and task progress can all show in English",
           "title": "Full English interface"
+        }
+      }
+    },
+    "v0-63-0": {
+      "headline": "Library AI, file management, in-app feedback, and list search",
+      "items": {
+        "library-ai": {
+          "body": "Connect your own AI service in Settings to search the library, translate titles and synopses, or suggest tags",
+          "title": "Search and organize your library with AI"
+        },
+        "file-management": {
+          "body": "Open Browse files in the sidebar to search, select, and move files in full screen, or restore them from Trash",
+          "title": "Browse and manage media files"
+        },
+        "in-app-feedback": {
+          "body": "Send feedback from the bottom-right button, annotate screenshots, and choose whether to attach diagnostics and what to publish on GitHub",
+          "title": "Send feedback with screenshots in Peach"
+        },
+        "list-search": {
+          "body": "Search by keyword in the follow feed, JAV subscriptions, playlists, task history, and more",
+          "title": "Search more lists"
         }
       }
     },
@@ -874,6 +897,62 @@
     "faceModelsReady": "Face models are ready"
   },
   "api": {
+    "feedback": {
+      "issueTemplate": {
+        "bugDescription": "What happened",
+        "reproduction": "Steps to reproduce",
+        "logs": "Logs and screenshots (optional)",
+        "useCase": "Use case",
+        "desiredBehavior": "Desired behavior",
+        "additionalContext": "Additional context (optional)",
+        "environmentPeach": "Peach version or build",
+        "environmentSystem": "OS version and architecture",
+        "environmentInstall": "Installation",
+        "environmentPython": "Python version (source installs, optional)",
+        "environmentHealth": "`/healthz` response (optional)",
+        "environment": "Environment"
+      },
+      "rateLimited": "Too many feedback submissions. Try again later.",
+      "unavailable": "Feedback delivery isn't configured for this Peach instance.",
+      "tooLarge": "These attachments are too large. Remove some images and try again.",
+      "invalid": "This report is invalid. Enter a description and add the images again.",
+      "unknown": "Couldn't confirm your feedback was received. Try again later.",
+      "sendFailed": "Couldn't send your feedback. Try again later."
+    },
+    "aiLibrary": {
+      "invalidSearch": "Enter a search and choose a valid scope.",
+      "invalidCustomTask": "Check the task name, prompt, and input",
+      "customTaskChanged": "This custom task changed in another window. Reload and try again",
+      "customTaskMissing": "This custom task could not be found",
+      "customTaskConnection": "The service endpoint changed. Save the task connection settings again",
+      "invalidPrompt": "Choose a valid prompt scope or shorten the prompt before saving.",
+      "credentialTransport": "Submit API keys over HTTPS or through the local loopback address.",
+      "privateAccess": "Saved AI services are unavailable through public access. Open Peach on its host or sign in over a direct LAN connection.",
+      "searchUnsupported": "No supported filters were found. Add a keyword, performer, year, or tag.",
+      "invalid": "Check the AI service, model, and task settings.",
+      "unconfigured": "Set up an API key for this AI service first.",
+      "endpoint": "Check the API base URL, DNS, and port. Remote endpoints require HTTPS. Loopback addresses also support HTTP.",
+      "endpointKey": "The endpoint changed. Enter the API key for the new endpoint.",
+      "customLabel": "Enter a provider name of up to 80 characters.",
+      "changed": "The work’s metadata or settings changed. Refresh and try again.",
+      "notFound": "This work is no longer in the library.",
+      "noImage": "The selected image is unavailable. Choose another image.",
+      "noOfficialImages": "No official stills were available. Try timeline previews or the cover.",
+      "invalid_output": "The model returned no usable result. Try again or choose another model.",
+      "usageUnavailable": "Could not read AI usage. Refresh to try again.",
+      "permission_required": "Allow plan usage on the ChatGPT authorization page.",
+      "expired": "The connection or candidate expired. Generate it again or reconnect.",
+      "unavailable": "This model or plan cannot complete the request.",
+      "alreadySaved": "This source text already has a translation in that language.",
+      "provider": "This AI service is unavailable.",
+      "model_not_found": "This model ID is missing from the catalog. Check the model name provided by the service.",
+      "auth": "The AI service rejected the credentials. Check the API key and access permissions.",
+      "rate_limit": "The AI service is receiving too many requests. Try again shortly.",
+      "quota": "The AI service is out of quota. Check your usage and billing.",
+      "refused": "The model declined to process this input.",
+      "network": "Could not connect to the AI service. Check your network.",
+      "upstream": "The AI service did not complete the request. Check the model settings or try again later."
+    },
     "fileBrowser": {
       "invalidRequest": "The file operation request is invalid.",
       "invalidName": "Enter a valid file or folder name.",
@@ -1359,7 +1438,11 @@
     "strm": {
       "urlInvalid": "STRM needs an HTTP or HTTPS playback URL without an account or password",
       "fileTooLarge": "STRM file exceeds 64 KiB",
-      "fileUnreadable": "STRM file could not be read or is not UTF-8 text",
+      "fileUnreadable": "Couldn't read the STRM file",
+      "fileMissing": "STRM file not found",
+      "filePermissionDenied": "Permission denied reading the STRM file",
+      "fileTimedOut": "Reading the STRM file timed out",
+      "fileEncodingInvalid": "The STRM file is not UTF-8 text",
       "singleUrlRequired": "STRM file must contain exactly one playback URL",
       "contentUnparsable": "Can't parse the STRM content. Check the playback URL and list format",
       "mediaUnavailable": "Couldn't get the STRM media. Check the playback URL or update the STRM in the tool that made it"
@@ -2829,7 +2912,8 @@
       "conflictingRows": "The wiki has conflicting rows for this exact code; review the original page",
       "budgetStopped": "Wiki requests for this batch stopped or reached the limit",
       "networkFailed": "The wiki network request failed",
-      "httpFailed": "The wiki HTTP request failed",
+      "httpFailed": "The wiki request failed (HTTP {{status}})",
+      "requestTimedOut": "The wiki request timed out",
       "pageTooLarge": "The wiki page exceeds the read limit",
       "redirectUnverified": "The wiki redirect page couldn't be verified",
       "botCheckFailed": "The wiki bot check wasn't passed"
@@ -3361,6 +3445,7 @@
       "pikpakSignInUnreadable": "Cannot read the PikPak sign-in. Sign in again.",
       "tokenNeedsOffline": "The CloudDrive2 token needs permission to submit and view cloud download tasks.",
       "libraryCapabilityUnavailable": "Could not get cloud download support for {{name}}.",
+      "libraryCapabilityCheckFailed": "Cloud download check failed for {{name}}: {{reason}}",
       "clouddriveCapabilityUnavailable": "Could not get CloudDrive2 cloud download support. Check the connection and the token.",
       "libraryNotMapped": "{{name}} is not linked to a cloud directory yet. Check the mounts or the Push discovery settings.",
       "qbittorrentCredentialsUnreadable": "Cannot read the qBittorrent sign-in. Enter it again.",
@@ -4491,6 +4576,15 @@
       "incompleteCast": "The cast field has unrecognized or uncertain entries; the full cast wasn't found"
     },
     "resourceSearch": {
+      "requestTimedOut": "Request timed out",
+      "connectionFailed": "Unable to connect",
+      "unauthorized": "Authentication required (HTTP 401)",
+      "accessDenied": "Access denied (HTTP 403)",
+      "rateLimited": "Too many requests (HTTP 429)",
+      "httpFailure": "Request failed (HTTP {{status}})",
+      "invalidResponse": "Invalid response format",
+      "indexerRejected": "The indexer returned an error",
+      "requestFailed": "Request failed",
       "reject": {
         "code": "code mismatch",
         "size": "size out of range",
@@ -4499,7 +4593,7 @@
       },
       "rejectedCount": "{{reason}}: {{count}}",
       "allRejected": "Indexers returned {{total}} results, but none passed the filters: {{counts}}",
-      "noIndexer": "Add and enable an indexer in Settings → Downloads on this device",
+      "noIndexer": "No fallback indexer is enabled",
       "busy": "A torrent search is already running. Try again later",
       "indexerFailed": "{{indexer}}: the request failed or the response format is wrong. Check the indexer",
       "indexerError": "{{indexer}}: {{error}}",
@@ -4516,14 +4610,18 @@
     "magnetChain": {
       "staleReused": "Reused the previous result: {{error}}",
       "sourceFailed": "{{source}}: {{error}}",
-      "sourceUnfetched": "{{source}}: search incomplete",
+      "sourceUnfetched": "{{source}}: Search failed",
       "incomplete": "Some source searches are incomplete. Try searching again later."
     },
     "wantsMagnets": {
-      "linksUnfetched": "Couldn't get the download links. Try again later or check the source connections.",
-      "chainUnfetched": "The magnet link search couldn't reach its sources. Try again later or check the source connections."
+      "linksUnfetched": "Download link lookup failed. Try again later.",
+      "chainUnfetched": "Resource search failed. Try again later."
     },
     "javBrowser": {
+      "sourceFailures": "{{failures}}",
+      "sourceFailuresWaiting": "{{error}}. Waiting to retry automatically",
+      "searchRetriesExhausted": "Search still failing after {{attempts}} automatic retries. {{error}}",
+      "noMatchWithSourceFailure": "No results from the other sources. {{error}}. Search will resume when the source recovers",
       "idle": "Can be added to your Peach collection",
       "queued": "Waiting to search for magnet links",
       "searching": "Searching for magnet links",
@@ -4532,7 +4630,7 @@
       "owned": "This code is already in your collection",
       "failed": "Couldn't add it. You can retry",
       "noMatch": "No magnet link to download automatically. You can retry",
-      "noMatchSourcesPaused": "Not found on the other sources; {{sources}} is unreachable for now and will be checked again when it recovers",
+      "noMatchSourcesPaused": "No results from the other sources. Search failed on {{sources}} and will be retried when available",
       "searchFailedWith": "Resource search failed: {{error}}",
       "noOtherMagnet": "No other magnet link available. Pick one manually in Peach",
       "disabled": "Adding from the browser is turned off",
@@ -4540,10 +4638,10 @@
       "retriesExhausted": "Still not done after {{attempts}} automatic retries. The search or cloud download submission failed; check the sources and download channels in Peach, then retry",
       "submitFailed": "The search or cloud download submission failed. Check the sources and download channels in Peach, then retry",
       "retryWaiting": "Temporarily unavailable. Waiting to retry automatically",
-      "sourcesWaiting": "Couldn't reach {{sources}}. Waiting to retry automatically",
-      "sourcesUnfetched": "Couldn't reach {{sources}}",
+      "sourcesWaiting": "Search failed on {{sources}}. Waiting to retry automatically",
+      "sourcesUnfetched": "Search failed on {{sources}}",
       "searchFailedWaiting": "Resource search failed: {{error}}. Waiting to retry automatically",
-      "sourcesExhausted": "Still couldn't reach {{sources}} after {{attempts}} automatic retries. Check the sources in Peach, then retry"
+      "sourcesExhausted": "Search still failed on {{sources}} after {{attempts}} automatic retries"
     },
     "followCreators": {
       "evidence": {
