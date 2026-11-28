@@ -10,6 +10,7 @@ import { onLibraries, publishedLibraries } from '../../library-catalog';
 import { AI_CONNECTIONS_KEY, AI_CONNECTIONS_URL, type AIConnections, type TaskProfile } from '../settings/ai-library-settings';
 import { CUSTOM_TASKS_URL, useCustomTasks } from '../settings/ai-custom-tasks';
 import { cardClass } from '../components/card';
+import { Note } from '../components/note';
 import { Disclosure, ErrorText, Help } from '../settings/section';
 import { useAction } from '../settings/use-action';
 import { preferredAIConnection } from '../settings/use-ai-models';
@@ -63,6 +64,18 @@ function searchTargets(scope: Scope, filters: Filters, library: string) {
   }
   const outside = scope !== 'library' && typeof filters.outside === 'string' ? filters.outside.trim() : '';
   return { params, outside };
+}
+
+function searchRequests(turn: Turn, filters: Filters) {
+  const { params, outside } = searchTargets(turn.scope, filters, turn.library ?? '');
+  const requests: { key: SearchSource; url: string }[] = [];
+  if (params.size) {
+    params.set('limit', '20');
+    params.set('count', '0');
+    requests.push({ key: 'library', url: '/api/items?' + params });
+  }
+  if (outside) requests.push({ key: 'external', url: '/api/ai-library/external-search?' + new URLSearchParams({ q: outside }) });
+  return requests;
 }
 
 function searchSteps(turn: Turn | null, filters: Filters | null, results: Results, state: 'busy' | 'stopped' | 'error' | 'settled') {
@@ -122,21 +135,27 @@ export function LibraryAssistant() {
   const setup = useQuery({
     queryKey: AI_CONNECTIONS_KEY, queryFn: ({ signal }) => apiGet<AIConnections>(AI_CONNECTIONS_URL, signal),
   });
-  const searchProfile = setup.data?.task_profiles?.search;
-  const providers = setup.data?.providers ?? [];
+  const setupError = setup.error;
+  const available = setupError ? undefined : setup.data;
+  const canConfigure = available?.settings_editable !== false;
+  const searchProfile = available?.task_profiles?.search;
+  const providers = available?.providers ?? [];
   const connections = providers.filter(row => row.configured);
   const provider = searchProfile?.provider ? connections.find(row => row.id === searchProfile.provider)
     : preferredAIConnection(connections);
   const fallback = provider && { provider: provider.id, model: searchProfile?.model || provider.model,
     effort: searchProfile?.effort ?? provider.default_efforts?.search ?? 'default' };
   const selection = modelChoice && connections.some(row => row.id === modelChoice.provider) ? modelChoice : null;
-  const setupAction = !setup.isPending && !connections.length ? <div className="flex flex-col items-center gap-2">
-    {setup.error ? <p role="status" className="text-body-regular text-text-secondary"
-      data-copy-key={setup.error instanceof ApiError && setup.error.status === 403 ? 'api.aiLibrary.privateAccess' : undefined}>
-      {errorMessage(setup.error)}
-    </p> : null}
-    <ConfigureAIButton />
-  </div> : null;
+  const accessDenied = setupError instanceof ApiError && (setupError.status === 403 || setupError.status === 401);
+  const setupAction = setupError ? <Note tone={accessDenied ? 'warning' : 'error'} className="w-full max-w-xl text-left"
+    action={!accessDenied ? <Button type="button" size="small" variant="secondary"
+      disabled={setup.isFetching} onClick={() => void setup.refetch()}>{t('catalog:shared.retryNow')}</Button> : undefined}>
+    {errorMessage(setupError)}
+  </Note> : !setup.isPending && !connections.length
+    ? canConfigure ? <ConfigureAIButton /> : <Note tone="info" className="w-full max-w-xl text-left">
+      <span data-copy-key="settings.aiLibrary.editOnHost">{t('settings:aiLibrary.editOnHost')}</span>
+    </Note>
+    : null;
   const hasPlanner = Boolean(selection || fallback);
   const seeds = Object.fromEntries(Object.entries(conditions).filter(([, value]) => value?.trim()));
   const seedTargets = searchTargets(scope, seeds, library);
@@ -215,15 +234,7 @@ export function LibraryAssistant() {
       setFilters(chosen);
       if (answer !== undefined) return { turn: submitted, filters: chosen, results: {}, answer };
       if (work) return { turn: submitted, filters: chosen, results: {}, work };
-      const { params, outside } = searchTargets(submitted.scope, chosen, submitted.library ?? '');
-      const requests: { key: 'library' | 'external'; url: string }[] = [];
-      if (params.size) {
-        params.set('limit', '20');
-        params.set('count', '0');
-        requests.push({ key: 'library', url: '/api/items?' + params });
-      }
-      if (outside) requests.push({ key: 'external', url: '/api/ai-library/external-search?' + new URLSearchParams({ q: outside }) });
-      const reply = Object.fromEntries(await Promise.all(requests.map(async ({ key, url }) => {
+      const reply = Object.fromEntries(await Promise.all(searchRequests(submitted, chosen).map(async ({ key, url }) => {
         const reply = await apiGet<SearchResult>(url, signal).catch(cause => ({ items: [], error: errorMessage(cause) }));
         if (!signal.aborted) setResults(previous => ({ ...previous, [key]: reply }));
         return [key, reply] as const;
@@ -236,6 +247,19 @@ export function LibraryAssistant() {
     }, cause => {
       action.setError(errorMessage(cause));
     });
+  };
+  const retryResult = (source: SearchSource) => {
+    const request = turn && filters && searchRequests(turn, filters).find(row => row.key === source);
+    if (!turn || !request || busy) return;
+    const put = (result: SearchResult) => {
+      setResults(current => ({ ...current, [source]: result }));
+      const next = messages.map(entry => entry.turn.id === turn.id
+        ? { ...entry, results: { ...entry.results, [source]: snapshotSearchResult(result) } } : entry);
+      setMessages(next);
+      if (chatId && historyLimit) updateRecent(recent.map(entry => entry.id === chatId ? { ...entry, messages: next } : entry));
+    };
+    void action.run('result:' + source, signal => apiGet<SearchResult>(request.url, signal), put,
+      cause => put({ items: [], error: errorMessage(cause) }));
   };
   const submitQuery = () => {
     const text = query.trim();
@@ -288,6 +312,7 @@ export function LibraryAssistant() {
     if (demo) { simulation.stop(); return; }
     if (!turn || !busy) return;
     action.cancel();
+    if (action.busy.startsWith('result:')) return;
     setStopped(true);
     record({ turn, filters, results, stopped: true }, usage);
   };
@@ -309,7 +334,11 @@ export function LibraryAssistant() {
   };
   const updatePresets = (next: Preset[]) => {
     try { localStorage.setItem(PRESET_KEY, JSON.stringify(next)); }
-    catch { action.setError(copy('saveFailed')); return; }
+    catch (cause) {
+      const detail = cause instanceof DOMException && cause.name === 'QuotaExceededError' ? 'presetStorageFull' : 'presetStorageUnavailable';
+      action.setError(copy(detail));
+      return;
+    }
     setPresets(next);
   };
   const saved = presets.some(row => row.scope === scope && JSON.stringify(row.filters) === JSON.stringify(panelFilters));
@@ -361,7 +390,9 @@ export function LibraryAssistant() {
           </div>)}
         </div> : null}
       </>} />}
-    model={fixed && !demo ? null : <SearchModelPicker providers={providers} fallback={fallback} value={selection} onChange={setModelChoice} disabled={busy || demo || setup.isPending} />}
+    model={fixed && !demo ? null : <SearchModelPicker providers={providers} fallback={fallback} value={selection}
+      onChange={setModelChoice} canConfigure={canConfigure}
+      disabled={busy || demo || setup.isPending || Boolean(setupError) || (!canConfigure && !connections.length)} />}
     status={demo ? <>
       <DemoStatus />
       <div className="ml-auto flex flex-wrap items-center gap-1">
@@ -382,7 +413,13 @@ export function LibraryAssistant() {
         <ConversationUsagePopover usage={usage} pending={planning} provider={fixed ? fixedConnection?.id : (selection ?? fallback)?.provider} />
       </div>
       {turn && setupAction ? <div className="basis-full px-1.5">{setupAction}</div> : null}
-      {fixed && !fixedConnection ? <p className="basis-full px-1.5 text-caption-1-regular text-text-secondary">
+      {!setupError && fixedTasks.error ? <Note tone="error" className="basis-full"
+        title={<span data-copy-key="catalog.libraryAssistant.fixedTasksLoadFailed">{copy('fixedTasksLoadFailed')}</span>}
+        action={<Button type="button" size="small" variant="secondary" disabled={fixedTasks.isFetching}
+          onClick={() => void fixedTasks.refetch()}>{t('catalog:shared.retryNow')}</Button>}>
+        {errorMessage(fixedTasks.error)}
+      </Note> : null}
+      {fixed && !fixedConnection && !setupError ? <p className="basis-full px-1.5 text-caption-1-regular text-text-secondary">
         {t('settings:aiLibrary.taskConnectionMissing')}
       </p> : !fixed && hasPlanner ? <p className="basis-full px-1.5 text-caption-1-regular text-text-secondary"
         data-copy-key={scope === 'library' ? 'catalog.libraryAssistant.share' : 'catalog.libraryAssistant.shareExternal'}>
@@ -436,8 +473,10 @@ export function LibraryAssistant() {
     </div> : null}
     {stopped ? <Help role="status"><span data-copy-key="catalog.libraryAssistant.stopped">{copy('stopped')}</span></Help> : null}
     {resultKey ? <div data-ai-search-results="" className="flex min-w-0 flex-col gap-4">
-      {results.library ? <SearchWorks result={results.library} source="library" /> : null}
-      {results.external ? <SearchWorks result={results.external} source="external" /> : null}
+      {results.library ? <SearchWorks result={results.library} source="library"
+        retry={turn && filters ? () => retryResult('library') : undefined} retrying={action.busy === 'result:library'} /> : null}
+      {results.external ? <SearchWorks result={results.external} source="external"
+        retry={turn && filters ? () => retryResult('external') : undefined} retrying={action.busy === 'result:external'} /> : null}
     </div> : null}
     </>}
   </AssistantWorkspace>;

@@ -29,10 +29,11 @@ import { Glyph } from './glyph';
 import { FeedSwitch, MorePop } from './hero-pop';
 import { NamePicker } from './name-picker';
 import {
-  COMPANY_ALIASES_SHOWN, agencyOf, companyFactRows, entityFeedTip, entryMarks, factRows, heroLinks, isCompany, isPeople, nameChoices, nameLine, shownTags,
+  COMPANY_ALIASES_SHOWN, agencyOf, companyFactRows, entityFeedTip, entryMarks, factRows, heroLinks, isCompany, nameChoices, nameLine, shownTags,
   type EntityHeroActions, type EntityHeroData, type EntityHeroHelpers, type EntityHeroProps,
   type HeroCostar, type HeroFollow, type LinkMark, type LinkView,
 } from './entity-hero';
+import { isPersonEntity } from '../../core/entity-links';
 import { codedText, serverLabels } from '../../core/server-text';
 import { interfaceLanguage, t } from '../../i18n';
 
@@ -57,7 +58,7 @@ function costarImg(person: HeroCostar): string {
 export function EntityHeroPage({ kind, name, entity, feedNew, feedHost, feedError, retryFeed, actions, helpers }: EntityHeroProps) {
   useEntityNames();
   const displayName = entityDisplayName(kind, entity.canonical_name, Number(entity.id));
-  const people = isPeople(kind);
+  const people = isPersonEntity(kind);
   const company = isCompany(kind);
   const facts = people ? factRows(entity.profile) : company ? companyFactRows(entity.company_profile) : [];
   const links = heroLinks(entity, kind);
@@ -101,8 +102,8 @@ export function EntityHeroPage({ kind, name, entity, feedNew, feedHost, feedErro
                   const name = entityDisplayName(identity.kind, identity.canonical_name, identity.id);
                   const text = identity.relation === 'same_person' ? t('catalog:entityHero.samePersonIdentity', { name }) : t('catalog:entityHero.linkedAccount', { name });
                   return (
-                    <button type="button" key={identity.id} title={text}
-                      className="min-w-0 max-w-full text-text-primary underline wrap-anywhere"
+                    <button type="button" key={identity.id} title={text} data-inline-action=""
+                      className="min-w-0 max-w-full cursor-pointer text-text-primary wrap-anywhere"
                       onClick={() => actions.openEntity(identity.kind, identity.canonical_name)}>
                       {text}
                     </button>
@@ -382,7 +383,7 @@ function HeroLinkView({ link }: { link: LinkView }) {
     default:
       return (
         <a data-link="url" href={link.url} target="_blank" rel="noopener noreferrer" title={link.title}>
-          <LinkIcon mark={link.mark} /><span data-link-label="">{link.text}</span>
+          <LinkIcon mark={link.mark} /><span data-link-label="" data-external-link-label="">{link.text}</span>
           <svg className="ui-externalmark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-external-link" /></svg>
         </a>
       );

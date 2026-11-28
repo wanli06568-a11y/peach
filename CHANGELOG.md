@@ -16,6 +16,53 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Settings**: Choose whether to precompute Taste, Review, Junk Review and Following at startup (#912). / **配置**：可选择启动时是否在后台预先计算口味、复核、垃圾复核和关注页面（#912）。
+- **Updates**: Download smaller signed desktop updates when a patch matches your installed version (#911). / **更新**：有适用补丁时，桌面版会下载体积更小的签名增量更新（#911）。
+
+- **Settings**: Export recent server and child-process resource samples and media first-response timings in local diagnostics. / **配置**：本机诊断可导出近期服务进程与子进程的资源记录，以及媒体首段响应耗时。
+
+- **Settings**: Record slow page loads, playback planning, startup and buffering in local diagnostics. / **配置**：本机诊断记录页面加载、播放计划、起播和缓冲耗时。
+
+- **Interface**: Learn AI Assistant, folder mode, and JAV views in the tutorial, or finish the tutorial directly (#563). / **界面**：新手教程加入 AI 助手、文件夹模式和 JAV 视图导览，并支持直接结束整套教程（#563）。
+
+- **Settings**: Choose Peach curated or original source tags for JAV scraping, online browsing, and work details (#902). / **配置**：JAV 的抓取标签可切换「Peach 优选」和「来源原文」，适用于后续采集和在线浏览（#902）。
+
+### Changed / 变更
+
+- **Desktop**: Windows lightweight installs fetch optional recognition models when they are first needed. / **桌面**：Windows 轻量安装在首次使用识别功能时下载所需模型。
+
+- **Desktop**: Reduce Windows installer and application size by dropping an unused OpenCV video plugin. / **桌面**：移除未使用的 OpenCV 视频插件，缩小 Windows 安装包和解压后的应用体积。
+- **Library**: Compute viewing-history analysis when the Taste page is opened. / **馆藏**：打开口味页时再计算观看历史分析，减少服务启动时的后台工作。
+
+- **Interface**: Switch JAV Discover between cards and list, use shared controls in Online Catalog, and open performer profiles directly from the new releases row (#891). / **界面**：JAV 发现支持卡片和列表，在线目录复用列表控件，新作横排的署名可直接打开艺人资料页（#891）。
+
+### Fixed / 修复
+
+- **Library**: Hide items from removed media roots on Home while keeping their records and viewing history. / **馆藏**：从首页隐藏已移除媒体目录中的条目，保留原记录和观看历史。
+- **Playback**: Reuse the playback plan and file status when opening segmented streams (#873). / **播放**：打开分片播放时复用起播计划和文件状态（#873）。
+
+- **Playback**: Repair missing MP4 timestamp tables when only a few frames cannot be decoded (#176). / **播放**：MP4 只有极少数帧无法解码时仍可修复缺失的时间戳表（#176）。 <!-- release-highlight -->
+- **Interface**: Align the JAV New Releases avatar rows with Home and move the card and list switch to the lower filter row (#891). / **界面**：JAV 新作的艺人与厂牌横排和首页对齐，卡片与列表切换移回筛选栏下排（#891）。
+- **Library**: Remove recovered scan problems from current notices and retry lists while keeping the original task history. / **馆藏**：已恢复的扫描问题自动从现行提醒和重试清单撤下，保留原任务记录。
+- **Settings**: Clear an automatic download error after the same update is ready. / **配置**：同一版本更新下载就绪后，撤下此前的自动下载错误。
+- **Playback**: Reuse file status when preparing the playback plan. / **播放**：制定播放计划时复用片源文件状态，减少重复读盘。
+
+- **Sourcing**: Use consistent JAV tags across languages and separate bridal roles, wedding dresses, and studio affiliations (#902). / **采集**：统一 JAV 日英来源的同类标签，区分新娘角色、婚纱服装和厂牌归属（#902）。
+- **Interface**: Show reviewed names in the JAV online catalog and make filter searches easier to see in light mode (#902). / **界面**：JAV 在线目录显示已复核的艺名，亮色下的筛选查找框更清晰（#902）。
+- **Interface**: Align empty file-browser results with the header, match the fullscreen and close buttons, and show one retry notice for a directory read error (#376). / **界面**：浏览文件的空状态与表头对齐，全屏和关闭使用同款按钮，目录读取失败时只显示一条重试提示（#376）。
+- **Interface**: Render the feedback button's translucent layers separately and use the BoardUI close button in feedback and similar dialogs (#882). / **界面**：右下角反馈按钮的半透明文字、图标和底色独立绘制，反馈等同类弹窗统一使用 BoardUI 关闭按钮（#882）。
+- **Library**: Group batch results by work with covers and credits, start AI tasks by button, and place Edit right before Delete in work details (#903). / **馆藏**：批量资源按作品展示封面与出演资料，作品 AI 在选好任务后由按钮启动，详情工具把编辑放在删除前（#903）。
+
+- **Desktop**: Open Peach from the Windows tray in your default browser (#896). / **桌面**：点击 Windows 托盘时，在系统默认浏览器中打开 Peach（#896）。 <!-- release-highlight -->
+
+- **Settings**: Configure AI on the Peach host without an access password. The AI settings page stays visible and read-only when access is restricted (#393). / **配置**：Peach 主机无需访问密码即可配置 AI，受限时仍可浏览只读的 AI 接入页面（#393）。
+- **Settings**: Connect ChatGPT plans from the Peach host’s local network address and see why AI authorization or settings reads fail (#393). / **配置**：支持在 Peach 主机通过局域网地址连接 ChatGPT 订阅，并显示授权和 AI 配置读取失败的原因（#393）。 <!-- release-highlight -->
+- **Interface**: Show failure reasons and provide an in-place retry or a link to the relevant settings or task records (#886). / **界面**：任务、下载、目录、JAV 和设置等操作失败时保留原因，并提供原位重试、对应设置或任务记录入口（#886）。
+- **Library**: Retry failed home avatar pages and keep search history visible when deletion fails (#886). / **馆藏**：首页头像加载失败后可重试，删除搜索记录失败时保留原记录并显示原因（#886）。
+- **Settings**: Show access restrictions before feedback and cleanup actions, and show download search failures without an empty-result message (#886). / **配置**：反馈与清理提前显示权限限制，下载查询失败时显示错误（#886）。
+
 ## [0.63.0] - 2026-11-27
 
 ### Added / 新增

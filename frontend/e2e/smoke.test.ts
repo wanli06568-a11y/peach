@@ -222,6 +222,8 @@ describe('路由冒烟', () => {
     const efforts = ['default', 'low', 'high'];
     const defaultEfforts = { search: 'low' };
     let sent: unknown;
+    let plans = 0;
+    let queries = 0;
     const opened = await visit(browser, '/ai', DESKTOP, async page => {
       await page.route('**/api/libraries', route => route.fulfill({ json: { libraries: [{ id: 'fixture-library', name: 'Fixture library' }] } }));
       await page.route('**/api/ai-library/connections', route => route.fulfill({ json: { providers: [
@@ -238,6 +240,7 @@ describe('路由冒烟', () => {
       await page.route('**/api/ai-library/search-plan', route => {
         const request = route.request().postDataJSON();
         sent = request;
+        plans++;
         if (request.query === 'Only show unwatched') {
           return route.fulfill({ json: { filters: { q: keyword, state: 'fresh' } } });
         }
@@ -248,8 +251,9 @@ describe('路由冒烟', () => {
       });
       await page.route(url => url.pathname === '/api/items' && url.searchParams.get('q') === keyword
         && url.searchParams.get('year') === '2024' && url.searchParams.get('library') === 'fixture-library',
-        route => route.fulfill({ json: { items: [{ id: 41, title: new URL(route.request().url()).searchParams.has('state')
-          ? 'Unwatched fixture work' : 'Fixture work' }] } }));
+        route => ++queries === 1 ? route.fulfill({ status: 503, json: { detail: '馆藏索引正在更新' } })
+          : route.fulfill({ json: { items: [{ id: 41, title: new URL(route.request().url()).searchParams.has('state')
+            ? 'Unwatched fixture work' : 'Fixture work' }] } }));
       await page.route(url => url.pathname === '/api/items' && url.searchParams.get('q') === 'DEMO-001',
         route => route.fulfill({ json: { items: [{ id: 42, code: 'DEMO-001', title: 'Work to translate' }] } }));
     });
@@ -287,7 +291,10 @@ describe('路由冒烟', () => {
       const composer = page.getByRole('combobox', { name: '想查找或整理什么？' });
       await composer.fill('Find the fixture work');
       await composer.press('Enter');
+      const failed = page.locator('[data-ai-search-source="library"]').getByRole('alert').filter({ hasText: '馆藏索引正在更新' });
+      await failed.getByRole('button', { name: '重试', exact: true }).click();
       await page.getByRole('link', { name: 'Fixture work' }).waitFor({ state: 'visible' });
+      assert.equal(plans, 1, '重试结果查询时不重新生成查询条件');
       assert.equal(await composer.inputValue(), '');
       assert.deepEqual(sent, { query: 'Find the fixture work', scope: 'library', prompt_language: 'zh-CN',
         connection: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' } });
@@ -327,7 +334,7 @@ describe('路由冒烟', () => {
     ];
     const opened = await visit(browser, '/settings/ai', DESKTOP, async page => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      await page.route('**/api/ai-library/connections', route => route.fulfill({ json: { providers: [
+      await page.route('**/api/ai-library/connections', route => route.fulfill({ json: { settings_editable: true, providers: [
         { id: 'openai', label: 'OpenAI', model: 'fixture-default', configured: true, efforts, default_efforts },
         { id: 'deepseek', label: 'DeepSeek', model: 'fixture-default', configured: true, efforts, default_efforts },
       ] } }));
@@ -379,18 +386,72 @@ describe('路由冒烟', () => {
     }
   });
 
-  it('AI 助手无可用服务时在欢迎区显示配置主按钮', { timeout: 30_000 }, async () => {
+  it('AI 接入受限时保留只读配置和用量区，并只显示一条访问提示', { timeout: 30_000 }, async () => {
+    const restrictedRequests: string[] = [];
+    const opened = await visit(browser, '/settings/ai', DESKTOP, async page => {
+      page.on('request', request => {
+        const pathname = new URL(request.url()).pathname;
+        if (['/api/ai-library/prompts', '/api/ai-library/usage'].includes(pathname)
+          || pathname === '/api/ai-library/custom-tasks' && new URL(request.url()).searchParams.has('edit')) {
+          restrictedRequests.push(request.url());
+        }
+      });
+      await page.route('**/api/ai-library/connections', route => route.fulfill({
+        status: 403, json: { message_code: 'api.aiLibrary.lanSignIn' },
+      }));
+    });
+    try {
+      const page = opened.page;
+      const notice = page.getByRole('note').filter({ hasText: /运行 Peach 的电脑.*网络与访问.*访问密码/ });
+      await notice.waitFor();
+      assert.equal(await notice.count(), 1);
+      const services = page.locator('#ai-services');
+      for (const provider of ['Claude', 'OpenAI', 'DeepSeek']) {
+        const form = services.getByRole('form', { name: provider, exact: true });
+        await form.waitFor();
+        assert.equal(await form.getByLabel('API Key', { exact: true }).isDisabled(), true);
+        assert.equal(await form.getByRole('button', { name: '保存配置', exact: true }).isDisabled(), true);
+      }
+      assert.equal(await services.getByText('未配置', { exact: true }).count(), 0);
+      assert.equal(await services.getByRole('button', { name: '添加服务商' }).isDisabled(), true);
+      const prompts = page.locator('#ai-prompts');
+      const preview = prompts.getByRole('region', { name: '标题和简介翻译', exact: true });
+      await preview.scrollIntoViewIfNeeded();
+      const bounds = await preview.boundingBox();
+      assert.ok(bounds);
+      await page.mouse.move(bounds.x + 24, bounds.y + 18);
+      await page.mouse.down();
+      await page.mouse.move(bounds.x + 160, bounds.y + 55, { steps: 6 });
+      await page.mouse.up();
+      assert.equal(await page.evaluate(() => window.getSelection()?.toString()), '');
+      assert.equal(await prompts.getByRole('button', { name: '保存配置', exact: true }).isDisabled(), true);
+      await page.locator('#ai-usage').getByText('当前入口无法查看用量。', { exact: true }).waitFor();
+      assert.equal(await page.getByText('登录已失效，请刷新页面重新登录。', { exact: true }).count(), 0);
+      assert.deepEqual(restrictedRequests, []);
+    } finally {
+      await opened.close();
+    }
+  });
+
+  it('AI 助手区分未配置和当前入口受限', { timeout: 30_000 }, async () => {
     for (const status of [200, 403]) {
       const opened = await visit(browser, '/ai', DESKTOP, async page => {
         await page.route('**/api/ai-library/connections', route => route.fulfill({ status, json: status === 200
           ? { providers: [{ id: 'openai', label: 'OpenAI', configured: false }] }
-          : { detail: { message: 'AI connection access denied' } } }));
+          : { message_code: 'api.aiLibrary.lanSignIn' } }));
       });
       try {
-        const configure = opened.page.getByRole('link', { name: '配置 AI 服务', exact: true });
-        await configure.waitFor({ state: 'visible' });
-        assert.equal(await configure.getAttribute('href'), '/settings/ai');
-        assert.ok(await configure.evaluate(node => node.classList.contains('bg-button-primary')));
+        const page = opened.page;
+        const configure = page.getByRole('link', { name: '配置 AI 服务', exact: true });
+        if (status === 200) {
+          await configure.waitFor({ state: 'visible' });
+          assert.equal(await configure.getAttribute('href'), '/settings/ai');
+          assert.ok(await configure.evaluate(node => node.classList.contains('bg-button-primary')));
+        } else {
+          await page.getByRole('note').getByText(/请在运行 Peach 的电脑上修改 AI 配置/).waitFor();
+          assert.equal(await configure.count(), 0);
+          assert.equal(await page.locator('[data-ai-composer-trigger="end"]').isDisabled(), true);
+        }
       } finally {
         await opened.close();
       }
@@ -485,22 +546,59 @@ describe('路由冒烟', () => {
     }
   });
 
-  it('ChatGPT 授权回执可以手动返回，也会自动返回订阅设置', { timeout: 30_000 }, async () => {
+  it('ChatGPT 授权失败后保留回执，手动返回时选中订阅设置', { timeout: 30_000 }, async () => {
     const path = '/settings/ai/authorization';
     const settings = /\/settings\/ai\?connection=chatgpt$/;
-    const opened = await visit(browser, path, DESKTOP);
+    const opened = await visit(browser, path, DESKTOP, page => page.clock.install());
     try {
       const page = opened.page;
       const heading = page.getByRole('heading', { name: 'ChatGPT 授权未完成', exact: true });
       await heading.waitFor({ state: 'visible' });
+      await page.clock.runFor(5000);
+      await heading.waitFor({ state: 'visible' });
+      await page.getByText('未能完成 ChatGPT 授权，请重新连接。', { exact: true }).waitFor();
       await page.getByRole('link', { name: '返回 Peach', exact: true }).click();
       await page.waitForURL(settings);
       const method = page.getByRole('tab', { name: 'ChatGPT 订阅', exact: true, selected: true });
       await method.waitFor({ state: 'visible' });
-      await page.goto(requiredEnv('PEACH_E2E_ORIGIN') + path);
-      await heading.waitFor({ state: 'visible' });
-      await page.waitForURL(settings);
-      await method.waitFor({ state: 'visible' });
+    } finally {
+      await opened.close();
+    }
+  });
+
+  it('登录的其他设备可打开 ChatGPT 订阅并看到主机授权提示', { timeout: 30_000 }, async () => {
+    const opened = await visit(browser, '/settings/ai', DESKTOP, async page => {
+      await page.route('**/api/ai-library/connections', route => route.fulfill({ json: { settings_editable: false, providers: [
+        { id: 'openai', label: 'OpenAI', model: '', configured: false },
+      ] } }));
+    });
+    try {
+      const page = opened.page;
+      await page.getByRole('tab', { name: 'ChatGPT 订阅', exact: true }).click();
+      const panel = page.getByRole('tabpanel', { name: 'ChatGPT 订阅', exact: true });
+      await panel.getByRole('note').filter({ hasText: /运行 Peach 的电脑/ }).waitFor();
+      assert.equal(await panel.getByRole('button', { name: '连接 ChatGPT 订阅', exact: true }).count(), 0);
+    } finally {
+      await opened.close();
+    }
+  });
+
+  it('AI 助手显示自定义任务读取错误，重试后显示任务', { timeout: 30_000 }, async () => {
+    let available = false;
+    const opened = await visit(browser, '/ai', DESKTOP, async page => {
+      await page.route('**/api/ai-library/custom-tasks', route => available
+        ? route.fulfill({ json: { tasks: [{ id: 'fixture-task', name: '样本任务' }] } })
+        : route.fulfill({ status: 503, json: { message_code: 'api.aiLibrary.upstream' } }));
+    });
+    try {
+      const page = opened.page;
+      const notice = page.getByRole('alert').filter({ hasText: '无法读取自定义任务' });
+      await notice.waitFor();
+      available = true;
+      await notice.getByRole('button', { name: '立即重试', exact: true }).click();
+      await notice.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: '馆藏工具', exact: true }).click();
+      await page.getByRole('menuitem', { name: '样本任务', exact: true }).waitFor();
     } finally {
       await opened.close();
     }
@@ -509,7 +607,7 @@ describe('路由冒烟', () => {
   it('ChatGPT 待授权的外链沿用主按钮的文字颜色、内边距和圆角', { timeout: 30_000 }, async () => {
     let status = 'disconnected';
     const opened = await visit(browser, '/settings/ai', DESKTOP, async page => {
-      await page.route('**/api/ai-library/connections', route => route.fulfill({ json: { providers: [
+      await page.route('**/api/ai-library/connections', route => route.fulfill({ json: { settings_editable: true, providers: [
         { id: 'openai', label: 'OpenAI', model: 'fixture-model', configured: false },
         { id: 'openai-oauth', label: 'ChatGPT', model: 'fixture-model', configured: false, status },
       ] } }));

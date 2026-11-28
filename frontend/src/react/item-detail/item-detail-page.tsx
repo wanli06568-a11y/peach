@@ -22,7 +22,8 @@ import { codedText } from '../../core/server-text';
 import { EDITION_TONE } from '../../core/jav-title';
 import { Button } from '@/components/base/buttons/button';
 import { Note } from '../components/note';
-import { RiArrowDownSLine, RiPlayLine, RiSubtractLine } from '@remixicon/react';
+import { RiPlayLine, RiSubtractLine } from '@remixicon/react';
+import { CastPopover } from '../components/cast-popover';
 import type { WorkContextOperation } from '../components/work-context-menu';
 import { CatalogGridPage } from '../catalog-grid/catalog-grid-page';
 import { patchCatalogItems, replaceCatalogItem } from '../catalog-grid/catalog-grid';
@@ -260,13 +261,22 @@ function OfflineGate({ item, badge, helpers, actions }: {
 }) {
   const [checking, setChecking] = useState(false);
   const [still, setStill] = useState(false);
+  const [problem, setProblem] = useState('');
   const source = String(item.root_id || item.location || '');
   const retry = async () => {
     setChecking(true);
-    const online = await actions.checkSource(source).catch(() => false);
-    setChecking(false);
-    if (online) actions.reopen();
-    else setStill(true);
+    setProblem('');
+    setStill(false);
+    try {
+      const online = await actions.checkSource(source);
+      if (online === true) actions.reopen();
+      else if (online === false) setStill(true);
+      else setProblem(t('catalog:detailGate.sourceStatusUnknown'));
+    } catch (error) {
+      setProblem(requestErrorMessage(error));
+    } finally {
+      setChecking(false);
+    }
   };
   return (
     <div id="offlineGate" role="status" data-item-gate="offline">
@@ -276,6 +286,9 @@ function OfflineGate({ item, badge, helpers, actions }: {
       <button className="chip" id="offlineRetry" type="button" disabled={checking} onClick={() => void retry()}>
         {still ? t('catalog:detailGate.stillUnavailable') : t('catalog:detailGate.refreshStatus')}
       </button>
+      {problem ? <Note tone="error" className="w-full max-w-md" title={
+        <span data-copy-key="catalog.detailGate.sourceStatusFailed">{t('catalog:detailGate.sourceStatusFailed')}</span>
+      }>{problem}</Note> : null}
     </div>
   );
 }
@@ -521,12 +534,12 @@ function ItemTitle({ item, queue, helpers, actions, onStatus, deleteAction }: {
             </span>
           ) : null}
           {item.location === 'online' ? null : <SourceTools id={item.id} code={item.code || ''} actions={actions} onStatus={onStatus} />}
+          {!item.disposal && (item.medium || 'video') === 'video' ? <LibraryAIPanel key={item.id} id={item.id} code={item.code}
+            cover={coverUrl(item, 2)} onSaved={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }); }} /> : null}
           <ItemEditButton item={item} helpers={helpers} onSaved={(saved) => {
             applySavedItem(saved);
             actions.toast(t('catalog:itemEdit.saved'));
           }} />
-          {!item.disposal && (item.medium || 'video') === 'video' ? <LibraryAIPanel key={item.id} id={item.id} code={item.code}
-            cover={coverUrl(item, 2)} onSaved={() => { void queryClient.invalidateQueries({ queryKey: itemKey(item.id) }); }} /> : null}
           {deleteAction}
         </>
     } />
@@ -606,17 +619,13 @@ function Rating({ item, write }: { item: DetailItem; write: DetailWrite }) {
    撑满。一个都没有时，「未归属」就是这条作品所属的那一类，和女优、厂牌并列：点进去看得到全部。 */
 function Identity({ item, actions }: { item: DetailItem; helpers: ItemDetailHelpers; actions: ItemDetailActions }) {
   const groups = useMemo(() => identityGroups(item), [item]);
-  const [castOpen, setCastOpen] = useState(false);
   const overflow = Math.max(0, groups.cast.length - CAST_SHOWN);
-  const cell = (kind: string, ref: DetailEntityRef, index: number) => {
-    const hide = kind === 'performer' && index >= CAST_SHOWN && !castOpen;
-    return <IdentityCell key={`${kind}:${ref.name}`} kind={kind} person={ref} onOpen={actions.openEntity}
-      hidden={hide} overflow={kind === 'performer' && index >= CAST_SHOWN} />;
-  };
+  const cell = (kind: string, ref: DetailEntityRef) =>
+    <IdentityCell key={`${kind}:${ref.name}`} kind={kind} person={ref} onOpen={actions.openEntity} />;
   const group = (label: string, kind: string, list: DetailEntityRef[], extra: ReactNode = null) => (list.length ? (
     <section key={`${kind}:${label}`} data-id-group={kind}>
       <h5 data-id-label="">{label}</h5>
-      <div data-id-row="">{list.map((ref, index) => cell(kind, ref, index))}{extra}</div>
+      <div data-id-row="">{list.map(ref => cell(kind, ref))}{extra}</div>
     </section>
   ) : null);
   const primary = [
@@ -630,9 +639,9 @@ function Identity({ item, actions }: { item: DetailItem; helpers: ItemDetailHelp
           </button>
         </div>
       </section>
-    ) : group(performerLabel(item), 'performer', groups.cast, overflow && !castOpen
-      ? <Button variant="secondary" size="small" id="castMore" data-cast-more="" trailingIcon={RiArrowDownSLine}
-        aria-expanded={false} onClick={() => setCastOpen(true)}>{t('catalog:detailCredit.showMore', { count: overflow })}</Button> : null),
+    ) : group(performerLabel(item), 'performer', groups.cast.slice(0, CAST_SHOWN), overflow
+      ? <CastPopover people={groups.cast} label={t('catalog:detailCredit.showMore', { count: overflow })} subscribe={item.is_jav} triggerButton
+        onOpenPerson={person => actions.openEntity('performer', person.name)} /> : null),
     group(t('catalog:shared.label'), 'studio', groups.studios),
     group(t('catalog:entityHero.studio'), 'studio', groups.makers),
     group(t('catalog:shared.sellers'), 'creator', groups.creators.filter(ref => ref.identity_categories?.includes('seller'))),
