@@ -18,12 +18,23 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Interface**: Search official setup and troubleshooting guides from the AI Assistant and open the source pages. / **界面**：AI 助手可查询官方安装与排障说明，并打开原文。
+- **Settings**: Connect OpenCode from AI settings and open its usage page there (#898). / **配置**：在 AI 配置中接入 OpenCode，并从服务卡打开用量页面（#898）。
+
+- **Settings**: Configure AI API keys on a headless host from a hidden terminal prompt (#917). / **配置**：无桌面主机可在终端隐藏输入 AI API 密钥（#917）。
+- **Settings**: Use one opt-in for feature statistics, library research, and public metadata contributions (#924). / **配置**：功能统计、馆藏研究与公开资料贡献共用一个可选遥测开关（#924）。
+- **Interface**: Show, hide, reorder, and reset top toolbar buttons in Appearance settings. / **界面**：外观与导航可设置顶部工具栏按钮的显隐和顺序，并恢复默认。
+- **Playback**: Change what happens when a video ends directly from the player's settings menu. / **播放**：可在播放器设置菜单里直接调整「播完之后」的行为。
+- **Following**: Hide a tag and block its works independently, with scope choices for Following and JAV New Releases. / **关注**：可分别隐藏在线标签和屏蔽作品，屏蔽范围可选关注动态和 JAV 新作。
 - **Settings**: Choose whether to precompute Taste, Review, Junk Review and Following at startup (#912). / **配置**：可选择启动时是否在后台预先计算口味、复核、垃圾复核和关注页面（#912）。
 - **Updates**: Download smaller signed desktop updates when a patch matches your installed version (#911). / **更新**：有适用补丁时，桌面版会下载体积更小的签名增量更新（#911）。
 
 - **Settings**: Export recent server and child-process resource samples and media first-response timings in local diagnostics. / **配置**：本机诊断可导出近期服务进程与子进程的资源记录，以及媒体首段响应耗时。
 
 - **Settings**: Record slow page loads, playback planning, startup and buffering in local diagnostics. / **配置**：本机诊断记录页面加载、播放计划、起播和缓冲耗时。
+- **Interface**: Open updates, playback, recommendations, and issues in the notification center. Undo marking as read and set browser and desktop alerts (#905). / **界面**：顶栏通知中心可打开近期更新、继续观看、推荐和待处理事项，支持撤销已读并设置浏览器和桌面提醒（#905）。
+- **Settings**: Group related preferences, show save receipts, and flag invalid fields before submitting configuration (#905). / **配置**：设置按用途分组，保存后显示回执，配置提交前在对应字段提示错误（#905）。
+- **Settings**: Record startup diagnostics automatically and show the result in Diagnostics (#905). / **配置**：自动记录启动诊断，在诊断页查看最近一次启动结果（#905）。
 
 - **Interface**: Learn AI Assistant, folder mode, and JAV views in the tutorial, or finish the tutorial directly (#563). / **界面**：新手教程加入 AI 助手、文件夹模式和 JAV 视图导览，并支持直接结束整套教程（#563）。
 
@@ -31,6 +42,7 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Changed / 变更
 
+- **Playback**: Use one picture-in-picture mode for the toolbar, context menu, and I key, with automatic fallback to the Peach window (#910). / **播放**：工具栏、右键和 I 键共用画中画模式，自动模式在浏览器画中画不可用时使用 Peach 站内小窗（#910）。
 - **Desktop**: Windows lightweight installs fetch optional recognition models when they are first needed. / **桌面**：Windows 轻量安装在首次使用识别功能时下载所需模型。
 
 - **Desktop**: Reduce Windows installer and application size by dropping an unused OpenCV video plugin. / **桌面**：移除未使用的 OpenCV 视频插件，缩小 Windows 安装包和解压后的应用体积。
@@ -40,15 +52,26 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Fixed / 修复
 
+- **Interface**: Improve small control hit areas and restore the sidebar navigation's glass highlight. / **界面**：扩大部分小控件的点击范围，并恢复侧栏导航的玻璃高亮。
+
+- **Library**: Restore qBittorrent login on newer versions and read Windows download paths reported by the client (#894). / **馆藏**：修复新版 qBittorrent 的登录兼容性，并支持客户端上报的 Windows 下载路径（#894）。
+- **Library**: Show, sort, and filter import times consistently on hosts outside UTC, including older records (#916). / **馆藏**：非 UTC 主机的入库时间显示、排序和筛选使用同一时刻，兼容旧记录（#916）。
+- **Sourcing**: Keep corroborated covers when the official catalog is unfinished and clear their obsolete retries (#144). / **采集**：官方目录尚未完成时保留已有多方印证的封面，撤下对应的旧重试项（#144）。
+
+- **Interface**: Keep text and counts legible over translucent navigation, filter, and cover controls. / **界面**：提高侧栏、筛选栏和封面浮层上文字与计数的对比度，选中底色保留原背景色。
+- **Interface**: Keep the feedback title and close button visible while the form scrolls. / **界面**：滚动反馈表单时，标题和关闭按钮固定在顶部。
+- **Interface**: Keep filter controls in place while tags and counts load. / **界面**：标签和计数加载时，筛选控件留在原位。
+- **Playback**: Keep the top of the video clear on scroll and keep preview repair controls clear of the duration. / **播放**：详情滚动时移除视频上沿的白色渐变，补全预览按钮为时长留出空间。
 - **Library**: Hide items from removed media roots on Home while keeping their records and viewing history. / **馆藏**：从首页隐藏已移除媒体目录中的条目，保留原记录和观看历史。
-- **Playback**: Reuse the playback plan and file status when opening segmented streams (#873). / **播放**：打开分片播放时复用起播计划和文件状态（#873）。
+- **Playback**: Reuse file status when planning playback and reuse the plan when opening segmented streams (#873, #907). / **播放**：制定起播计划时复用片源文件状态，打开分片播放时复用起播计划（#873、#907）。
 
 - **Playback**: Repair missing MP4 timestamp tables when only a few frames cannot be decoded (#176). / **播放**：MP4 只有极少数帧无法解码时仍可修复缺失的时间戳表（#176）。 <!-- release-highlight -->
 - **Interface**: Align the JAV New Releases avatar rows with Home and move the card and list switch to the lower filter row (#891). / **界面**：JAV 新作的艺人与厂牌横排和首页对齐，卡片与列表切换移回筛选栏下排（#891）。
 - **Library**: Remove recovered scan problems from current notices and retry lists while keeping the original task history. / **馆藏**：已恢复的扫描问题自动从现行提醒和重试清单撤下，保留原任务记录。
 - **Settings**: Clear an automatic download error after the same update is ready. / **配置**：同一版本更新下载就绪后，撤下此前的自动下载错误。
-- **Playback**: Reuse file status when preparing the playback plan. / **播放**：制定播放计划时复用片源文件状态，减少重复读盘。
+- **Sourcing**: Retry the source that failed while keeping results from other sources (#905). / **采集**：单独重试失败的来源，保留其他来源已返回的结果（#905）。
 
+- **Playback**: Swipe farther to skip more 15-second steps. A full swipe spans about 4% of the video, at least 150 seconds. Hold anywhere to temporarily speed up (#684). / **播放**：横滑越远，跳过的 15 秒档数越多。整屏横滑约跨越片长的 4%，至少两分半。长按画面任意位置临时倍速（#684）。
 - **Sourcing**: Use consistent JAV tags across languages and separate bridal roles, wedding dresses, and studio affiliations (#902). / **采集**：统一 JAV 日英来源的同类标签，区分新娘角色、婚纱服装和厂牌归属（#902）。
 - **Interface**: Show reviewed names in the JAV online catalog and make filter searches easier to see in light mode (#902). / **界面**：JAV 在线目录显示已复核的艺名，亮色下的筛选查找框更清晰（#902）。
 - **Interface**: Align empty file-browser results with the header, match the fullscreen and close buttons, and show one retry notice for a directory read error (#376). / **界面**：浏览文件的空状态与表头对齐，全屏和关闭使用同款按钮，目录读取失败时只显示一条重试提示（#376）。

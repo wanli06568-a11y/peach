@@ -286,6 +286,27 @@
         }
       }
     },
+    "v0-64-0": {
+      "headline": "Notifications, smaller desktop updates, and navigation settings",
+      "items": {
+        "notifications": {
+          "body": "Open the notification center in the toolbar for recent updates, playback, recommendations, and items that need attention",
+          "title": "See recommendations and items that need attention"
+        },
+        "smaller-updates": {
+          "body": "The desktop app downloads a smaller signed update when a patch matches your installed version",
+          "title": "Download smaller desktop updates"
+        },
+        "online-tag-controls": {
+          "body": "Hide a tag or block its works independently, and choose whether the rule applies to Following or JAV New Releases",
+          "title": "Control which online tags and works appear"
+        },
+        "toolbar-order": {
+          "body": "Change which toolbar buttons appear and their order in Appearance and Navigation",
+          "title": "Customize the top toolbar"
+        }
+      }
+    },
     "v0-63-0": {
       "headline": "Library AI, file management, in-app feedback, and list search",
       "items": {
@@ -931,6 +952,8 @@
       "privateAccess": "Saved AI services are unavailable over public or proxied connections. Open AI Connections on the computer running Peach.",
       "lanSignIn": "Change AI settings on the computer running Peach. To use AI on this device, set an access password under Network and access on that computer, then open Peach here and enter the password.",
       "searchUnsupported": "No supported filters were found. Add a keyword, performer, year, or tag.",
+      "invalidHelpQuestion": "Enter a help question between 1 and 500 characters.",
+      "helpUnavailable": "Peach's website search is unavailable. Try again later or open the help guide.",
       "invalid": "Check the AI service, model, and task settings.",
       "unconfigured": "Set up an API key for this AI service first.",
       "endpoint": "Check the API base URL, DNS, and port. Remote endpoints require HTTPS. Loopback addresses also support HTTP.",
@@ -1011,6 +1034,7 @@
       "deviceGone": "This device is no longer in the list.",
       "dockerUpdateOnly": "One-click updates are only available for the Docker image.",
       "enabledNotBoolean": "enabled must be true or false.",
+      "desktopAlertsUnavailable": "Configure desktop alerts on the computer running the Windows tray or Mac menu bar.",
       "errorLogUnwritable": "Can't write the error log.",
       "fieldNotText": "{{field}} must be text.",
       "fileManaged": "This deployment manages the service through a configuration file.",
@@ -1024,6 +1048,7 @@
       "noLocalCertificate": "This device doesn't provide a local HTTPS certificate.",
       "noUpgradeReview": "No upgrade review record yet.",
       "openDiagnosticsOnHost": "Open system diagnostics on the device running Peach.",
+      "startupCaptureUnavailable": "The local startup diagnostics could not be updated.",
       "openOnHost": "Open Settings on the device running Peach.",
       "passwordNotText": "The password must be text.",
       "passwordRequired": "Enter an access password.",
@@ -1696,6 +1721,8 @@
       "holdGone": "This group of followed creators is no longer waiting for confirmation; refresh and check again"
     },
     "onlineTagManagement": {
+      "blockScopeInvalid": "Select a valid scope for blocking content",
+      "hiddenInvalid": "Invalid tag visibility setting",
       "nameInvalid": "Tag names must be 1 to 80 characters with no commas or control characters",
       "nameTaken": "\"{{name}}\" already belongs to the tag \"{{tag}}\"; use Merge tags instead",
       "selectionInvalid": "Select valid online tags, up to 2000 at a time",
@@ -1868,6 +1895,7 @@
       "tooManyIndexers": "You can configure at most {{max}} indexers",
       "indexerNotObject": "Each indexer setting must be an object",
       "invalidIndexerKey": "Indexer ID is empty or duplicated",
+      "invalidRetrySource": "This search source is no longer available",
       "invalidIndexerName": "Indexer name must be 1 to 80 characters",
       "invalidApiKey": "API key is not valid",
       "invalidSizeRange": "Size range must be between 0 and 1 TiB, and the minimum can't exceed the maximum",
@@ -3538,6 +3566,18 @@
       "accepted": "Uninstalling. Peach will quit. You can close this page when it's done."
     },
     "backgroundIssues": {
+      "mediaCapacity": {
+        "title": "Media repairs paused for storage capacity",
+        "link": "Open repair settings"
+      },
+      "mediaMounts": {
+        "title": "Media mounts need attention",
+        "link": "Open system diagnostics"
+      },
+      "sourceAuth": {
+        "title": "Sign-in expired or required · {{source}}",
+        "link": "Open source settings"
+      },
       "pushDiscovery": {
         "title": "Couldn't add newly found files automatically",
         "link": "Open push settings"
@@ -3564,7 +3604,7 @@
       },
       "librarySharing": {
         "title": "Library sharing upload failed",
-        "link": "Open data upload settings"
+        "link": "Open optional telemetry settings"
       },
       "automaticUpdates": {
         "title": "Automatic update ran into an error",
@@ -4812,6 +4852,13 @@
     }
   },
   "tray": {
+    "desktopAlerts": {
+      "startup": "Peach ran into a startup problem. Check startup diagnostics.",
+      "service": "The Peach service is still unavailable. Check system diagnostics.",
+      "database": "Peach cannot read the library database. Check system diagnostics.",
+      "mounts": "A library directory is still unavailable. Check your mounts.",
+      "capacity": "Storage limits paused some background processing. Check your storage settings."
+    },
     "listSeparator": ", ",
     "clauseSeparator": "; ",
     "menu": {
@@ -5082,6 +5129,28 @@
     },
     "userscriptBridge": {
       "title": "Peach userscript connection"
+    }
+  },
+  "helpGuide": {
+    "install": {
+      "terms": "docker|compose|deploy",
+      "excerpt": "Create an .env file alongside compose.yaml and set PEACH_MEDIA_ROOT to your host media directory. For LAN access, set PEACH_BIND to the host LAN IP. Run docker compose up -d and open the host address on port 8900. Keep the persistent /data volume and mount videos separately at /media."
+    },
+    "mobile": {
+      "terms": "phone|lan|another device",
+      "excerpt": "Enable LAN access in Peach. Connect your phone, tablet, or computer to the same network, open the address shown in Settings, and set an access password if appropriate for your setup. If the .local address does not resolve, try the displayed IP address and port."
+    },
+    "storage": {
+      "terms": "backup|migrate|storage|database|data volume|/data",
+      "excerpt": "Check Configuration → Storage for the actual data directory. Keep that directory when upgrading and use Peach's migration action when moving it. In Docker, preserve the persistent /data volume. The media mount at /media is separate. For a move to a new device, keep the full data directory, including the database."
+    },
+    "cloud": {
+      "terms": "cloud drive|clouddrive|smb",
+      "excerpt": "Mount the cloud drive as a directory that Peach can read, for example with CloudDrive2, then add it under Storage. Peach can also connect to SMB shares. In Docker, use the path inside the container and check the host requirements for CloudDrive2 mount propagation."
+    },
+    "troubleshoot": {
+      "terms": "error|troubleshoot|playback|cannot open",
+      "excerpt": "Record the Peach version, deployment method, reproduction steps, and full error. For access issues, first check the network, URL, and bind settings. Use the diagnostics or feedback tools to gather evidence and redact tokens, cookies, databases, and signed private links before posting publicly."
     }
   }
 }

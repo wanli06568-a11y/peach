@@ -356,6 +356,7 @@
   },
   "connectionCheck": {
     "action": "Check the {{service}} connection",
+    "results": "Connection check results",
     "passed": "{{service}} connection check passed",
     "details": "See the check results in settings."
   },
@@ -517,25 +518,32 @@
     "privacy": "Data and privacy"
   },
   "dataSharing": {
-    "communityTitle": "Contribute to Peach",
-    "diagnosticsTitle": "Diagnostics",
+    "communityTitle": "Optional telemetry",
+    "diagnosticsTitle": "Basic diagnostics",
     "reportErrors": "Send version stats and error reports (recommended)",
-    "reportErrorsHelp": "Uploads version, system info, failure type, code location, and occurrence count."
+    "reportErrorsHelp": "Sends version, system info, failure type, code location, and occurrence count to Sentry."
   },
   "communitySharing": {
-    "agree": "Agree and join",
-    "complete": "Preview and join the full program",
+    "agree": "Agree and enable",
+    "complete": "Review full scope",
     "deliveryStatus": "Delivery status",
-    "description": "Share library research data and public metadata candidates weekly.",
-    "enable": "Join the contribution program",
-    "onlyMetadata": "Currently contributing public metadata only",
-    "onlyStudy": "Currently participating in the study only",
+    "description": "Share feature usage statistics, library and preference research, and public metadata candidates. Review the scope before enabling.",
+    "enable": "Send optional telemetry",
+    "partial": "Peach is sharing the data you previously authorized. Review the full scope or turn off sharing.",
+    "productUsageScope": "Daily totals for attempts, successes, and failures in search, filters, library scans, metadata collection, playback, and adding subscriptions go to PostHog. They include the Peach version, environment, and a separate random installation ID. Search terms, file paths, and individual actions stay on this device.",
+    "productDelivery": {
+      "accepted": "Feature statistics accepted",
+      "partial": "Some feature statistics accepted",
+      "failed": "Feature statistics could not be sent",
+      "unknown": "Feature statistics delivery status unavailable",
+      "blocked": "Feature statistics delivery disabled"
+    },
     "preview": "Preview shared data",
     "previewDetails": "Sharing scope and data details",
     "previewTitle": "Sharing preview",
-    "readFailed": "Could not load the contribution status. Refresh to retry.",
+    "readFailed": "Could not load optional telemetry status. Refresh to retry.",
     "refresh": "Refresh status",
-    "saved": "Contribution settings saved",
+    "saved": "Optional telemetry settings saved",
     "saveFailed": "Some choices could not be saved. Check your current participation status and try again.",
     "study": "Collection and preference study"
   },
@@ -1058,6 +1066,8 @@
     "title": "Mount status"
   },
   "numberSetting": {
+    "increment": "Increase {{label}} by 1",
+    "decrement": "Decrease {{label}} by 1",
     "aboutDays": "About {{count, number(minimumFractionDigits: 1)}} days",
     "days_one": "{{count, number}} day",
     "days_other": "{{count, number}} days",
@@ -1122,6 +1132,8 @@
     "signedOutReceipt": "Signed out of PikPak",
     "title": "PikPak account",
     "usernamePlaceholder": "Email or phone number",
+    "accountRequired": "Enter your PikPak account.",
+    "passwordRequired": "Enter your PikPak password.",
     "waiting": "Waiting for sign-in",
     "waitingBrowser": "Waiting for you to sign in to PikPak in the browser window"
   },
@@ -1143,7 +1155,8 @@
     "doubleTapPercentHelp": "Share of the screen on each side. Double-tap left to go back or right to skip ahead.",
     "holdRate": "Hold speed",
     "holdRateHelp": "Used when you hold the video or the right arrow key.",
-    "swipeMinutes": "A full-width drag skips",
+    "swipeSeconds": "Horizontal swipe step",
+    "swipeSecondsHelp": "Defaults to 15 seconds per step. Longer swipes skip more steps; the video length limits the range.",
     "touch": "Picture gestures (hold, drag, double-tap)"
   },
   "playbackTranscode": {
@@ -1151,7 +1164,41 @@
     "saved": "Transcoding mode saved",
     "software": "Software codec"
   },
+  "notificationCenter": {
+    "title": "Notification settings",
+    "contentsHeading": "Notification center content",
+    "deliveryHeading": "Notification delivery",
+    "resumeLimit": "Continue watching limit",
+    "recommendationLimit": "Recommendation limit",
+    "followLimit": "Follow update limit",
+    "taskLimit": "Manual task result limit",
+    "ingestRecords": "Import history in Notification Center",
+    "ingestRecordsHelp": "Keep recent results for new files and downloads in Notification Center.",
+    "ingestToasts": "Import toasts",
+    "ingestToastsHelp": "Show a brief message when a new file or download is imported while Peach is visible.",
+    "browser": "Browser task notifications",
+    "browserHelp": "While the Peach tab is open in the background, get notified when a download is imported, a long manual task completes, or a manual task fails.",
+    "browserUnavailable": "Open Peach in a browser that supports notifications, over HTTPS or on a local loopback address.",
+    "browserPermission": "Allow notifications in your browser's site settings.",
+    "desktop": "Desktop fault alerts",
+    "desktopHelp": "The tray or menu bar alerts you to startup failures, prolonged service outages, and unavailable media folders."
+  },
+  "pictureInPicture": {
+    "title": "Picture-in-picture mode",
+    "help": "Applies to the picture-in-picture button, context menu, and I key in the detail player. Auto uses browser picture-in-picture when available and otherwise opens the in-app window.",
+    "auto": "Auto",
+    "browser": "Browser picture-in-picture",
+    "inline": "Peach in-app window"
+  },
   "preferencesPanel": {
+    "saving": "Saving…",
+    "saveConfirmed": "Settings saved",
+    "saveLocalOnly": "Saved in this browser only",
+    "saveUnavailable": "Could not save changes",
+    "saveSearchHistory": "Save the search history limit",
+    "playerControlsHeading": "Playback controls",
+    "recommendationsHeading": "Recommendations",
+    "historyHeading": "Search history",
     "autoChineseSubtitles": "Turn on Chinese subtitles",
     "autoChineseSubtitlesHelp": "Uses Chinese subtitles from the video's directory until you pick one",
     "autoScroll": "Auto-scroll",
@@ -1187,13 +1234,15 @@
     "increaseContrast": "Increase contrast",
     "increaseContrastHelp": "Makes translucent backgrounds more opaque so text is easier to read.",
     "ingestNotices": "Import notifications",
-    "ingestNoticesHelp": "Shows a notification in Peach after a download or new file is added to the library.",
+    "ingestNoticesHelp": "Shows a toast and a notification center update after a download or new file is added to the library.",
     "showFeedbackButton": "Show feedback button",
     "showFeedbackButtonHelp": "Applies only to this browser.",
     "interfaceSounds": "Interface sounds",
     "miniPlayer": "Mini player after leaving details",
     "navCaption": "Preferences",
     "navigationOrder": "Navigation items and order",
+    "interfacePreferences": "Interface preferences",
+    "menuAndTabOrder": "Menus and tabs",
     "newReleases": "New releases",
     "officialCover": "Cover",
     "openSettings": "Settings",
@@ -1227,7 +1276,7 @@
   "pushDiscovery": {
     "addPrefix": "Add prefix",
     "cloudPrefixes": "Cloud path prefixes",
-    "cloudPrefixesHelp": "Cloud notifications and cloud downloads both use this table to map cloud paths to media folders.",
+    "cloudPrefixesHelp": "Enter the directory path shown in CloudDrive2, such as /115open or /115open/Peach, and select the matching library directory. Peach uses this mapping to locate files from cloud notifications and 115 cloud downloads.",
     "configCopied": "CloudDrive2 config copied",
     "configLabel": "CloudDrive2 config",
     "copyConfig": "Copy config",
@@ -1247,6 +1296,9 @@
     "pendingCount_one": "{{count, number}} still queued",
     "pendingCount_other": "{{count, number}} still queued",
     "prefixLabel": "Cloud path prefix {{index}}",
+    "concretePrefix": "Enter a specific cloud directory, such as /115open.",
+    "chooseMediaRoot": "Select a library directory.",
+    "addMediaRoot": "Add a directory to the library first.",
     "prefixRootLabel": "Media root for prefix {{index}}",
     "removeRow": "Remove this row",
     "secretRotated": "Shared secret rotated",
@@ -1460,7 +1512,7 @@
   },
   "sidebarGlow": {
     "colorFamilies": "Color families",
-    "controlsLabel": "Sidebar glow settings",
+    "enable": "Enable glow",
     "currentPalette": "Current palette",
     "customColors": "Custom colors",
     "driftSpeed": "Drift speed",
@@ -1471,6 +1523,16 @@
     "softness": "Softness",
     "spotColor": "{{label}} color",
     "strength": "Intensity"
+  },
+  "topToolbar": {
+    "title": "Top toolbar",
+    "immersive": "Immersive mode",
+    "videoWall": "Video wall",
+    "selectMode": "Select mode",
+    "density": "Card density",
+    "notifications": "Notification center",
+    "tutorial": "Getting started",
+    "showButton": "Show {{label}}"
   },
   "sidebarOrder": {
     "allShown": "All pages are shown",
@@ -1498,7 +1560,7 @@
     "password": "SMB password",
     "passwordLabel": "SMB password {{index}}",
     "readable": "The share is readable.",
-    "removeAccount": "Remove saved SMB account",
+    "removeAccount": "Clear saved sign-in details for this share",
     "requireEncryption": "Require SMB encryption",
     "subdirectoryLabel": "SMB subdirectory {{index}}",
     "testConnection": "Test connection",
@@ -1570,6 +1632,7 @@
     "externalCacheLimitHelp": "Repairs pause at the limit. Leave empty to check free disk space only.",
     "limitGib": "{{label}} (GiB)",
     "limitsHelp": "Leave a limit empty for no limit. Tasks already running may exceed it.",
+    "invalidLimit": "Enter a whole number from 0 to 1048576.",
     "loadFailed": "Couldn't load storage limits",
     "pausedWithReasons": "{{reasons}}. Adjust the limits or clean up, then retry repairs in Tasks.",
     "readingCloudDrive": "Reading the CloudDrive cache directory…",

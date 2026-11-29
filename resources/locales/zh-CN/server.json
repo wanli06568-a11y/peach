@@ -286,6 +286,27 @@
         }
       }
     },
+    "v0-64-0": {
+      "headline": "通知中心、较小的桌面更新与导航设置",
+      "items": {
+        "notifications": {
+          "body": "在顶部通知中心查看近期更新、继续观看、推荐与待处理事项",
+          "title": "从通知中心打开待办和推荐"
+        },
+        "smaller-updates": {
+          "body": "有适用补丁时，桌面版自动下载体积更小的签名更新包",
+          "title": "下载更小的桌面更新"
+        },
+        "online-tag-controls": {
+          "body": "可分别隐藏标签和屏蔽作品，并选择应用于关注动态或 JAV 新作",
+          "title": "单独设置在线标签的可见范围"
+        },
+        "toolbar-order": {
+          "body": "在「外观与导航」调整顶部工具栏按钮的显隐和顺序",
+          "title": "自定义顶部工具栏"
+        }
+      }
+    },
     "v0-63-0": {
       "headline": "馆藏 AI、文件管理、应用内反馈与列表查找",
       "items": {
@@ -931,6 +952,8 @@
       "privateAccess": "通过公网或代理访问时，无法使用 Peach 保存的 AI 服务。请在运行 Peach 的电脑上打开「AI 接入」。",
       "lanSignIn": "请在运行 Peach 的电脑上修改 AI 配置。要在这台设备上使用 AI，请先在那台电脑的「网络与访问」中设置访问密码，再打开 Peach 并输入密码。",
       "searchUnsupported": "缺少可用的查询条件，请补充关键词、艺人、年份或标签。",
+      "invalidHelpQuestion": "请输入 1 至 500 个字符的帮助问题。",
+      "helpUnavailable": "暂时无法连接 Peach 官网搜索。请稍后重试，或直接打开使用帮助。",
       "invalid": "请检查 AI 服务、模型和任务设置。",
       "unconfigured": "请先配置这个 AI 服务的 API Key。",
       "endpoint": "请检查 API 接入点、DNS 和端口。远程接入点需要 HTTPS，本机回环地址也支持 HTTP。",
@@ -1011,6 +1034,7 @@
       "deviceGone": "这台设备已经不在列表里了",
       "dockerUpdateOnly": "只有 Docker 镜像有一键更新",
       "enabledNotBoolean": "enabled 必须是 true 或 false",
+      "desktopAlertsUnavailable": "请在运行 Windows 托盘或 Mac 菜单栏的电脑上配置桌面提醒。",
       "errorLogUnwritable": "错误日志无法写入",
       "fieldNotText": "{{field}} 必须是文字",
       "fileManaged": "此部署通过配置文件管理服务",
@@ -1024,6 +1048,7 @@
       "noLocalCertificate": "这台电脑没有提供 HTTPS 的本机证书",
       "noUpgradeReview": "暂无升级复核记录",
       "openDiagnosticsOnHost": "请在运行 Peach 的电脑上打开系统诊断",
+      "startupCaptureUnavailable": "无法更新本机启动诊断",
       "openOnHost": "请在运行 Peach 的电脑上打开配置",
       "passwordNotText": "密码需要是文字",
       "passwordRequired": "请输入访问密码",
@@ -1696,6 +1721,8 @@
       "holdGone": "这组关注作者已经不在等确认了，刷新后再看"
     },
     "onlineTagManagement": {
+      "blockScopeInvalid": "请选择有效的内容屏蔽范围",
+      "hiddenInvalid": "标签隐藏设置无效",
       "nameInvalid": "标签名须为 1 至 80 个字符，不含逗号或控制字符",
       "nameTaken": "「{{name}}」已属于标签「{{tag}}」，请使用合并标签",
       "selectionInvalid": "请选择有效的在线标签，单次最多 2000 个",
@@ -1868,6 +1895,7 @@
       "tooManyIndexers": "最多配置 {{max}} 个索引器",
       "indexerNotObject": "索引器配置必须是对象",
       "invalidIndexerKey": "索引器编号为空或重复",
+      "invalidRetrySource": "此搜索来源已不可用",
       "invalidIndexerName": "索引器名称须为 1 到 80 个字符",
       "invalidApiKey": "API key 格式不正确",
       "invalidSizeRange": "体积区间须在 0 到 1 TiB 之间，下限不能大于上限",
@@ -3538,6 +3566,18 @@
       "accepted": "正在卸载，Peach 将退出。完成后可关闭此页。"
     },
     "backgroundIssues": {
+      "mediaCapacity": {
+        "title": "存储容量不足，媒体修复已暂停",
+        "link": "打开修复设置"
+      },
+      "mediaMounts": {
+        "title": "媒体挂载需要处理",
+        "link": "打开系统诊断"
+      },
+      "sourceAuth": {
+        "title": "来源需要重新验证 · {{source}}",
+        "link": "打开来源设置"
+      },
       "pushDiscovery": {
         "title": "自动发现新文件入库失败",
         "link": "打开推送设置"
@@ -3564,7 +3604,7 @@
       },
       "librarySharing": {
         "title": "馆藏分享上传失败",
-        "link": "打开 Peach 共建计划设置"
+        "link": "打开可选遥测设置"
       },
       "automaticUpdates": {
         "title": "自动更新出错",
@@ -4812,6 +4852,13 @@
     }
   },
   "tray": {
+    "desktopAlerts": {
+      "startup": "Peach 启动遇到问题，请查看启动诊断。",
+      "service": "Peach 服务持续不可用，请查看系统诊断。",
+      "database": "Peach 无法读取媒体库数据库，请查看系统诊断。",
+      "mounts": "媒体库目录持续无法访问，请检查挂载状态。",
+      "capacity": "容量保护已暂停部分后台处理，请查看容量设置。"
+    },
     "listSeparator": "、",
     "clauseSeparator": "；",
     "menu": {
@@ -5082,6 +5129,28 @@
     },
     "userscriptBridge": {
       "title": "Peach 用户脚本连接"
+    }
+  },
+  "helpGuide": {
+    "install": {
+      "terms": "安装|部署|容器|部署方式",
+      "excerpt": "在 compose.yaml 同目录配置 .env。把 PEACH_MEDIA_ROOT 指向宿主机的媒体目录。如果要从同一局域网的其它设备访问，把 PEACH_BIND 设为 NAS 的局域网 IP。运行 docker compose up -d，再用浏览器打开宿主机地址的 8900 端口。Peach 默认使用持久卷保存 /data，媒体单独挂到 /media。"
+    },
+    "mobile": {
+      "terms": "手机|局域网|另一台|同一网络",
+      "excerpt": "在 Peach 的首次设置或配置中启用局域网访问。在同一网络的手机、平板或电脑上打开设置页显示的地址，并按部署方式设置访问密码。若 .local 地址打不开，使用设置页显示的 IP 地址和端口。"
+    },
+    "storage": {
+      "terms": "数据|备份|迁移|升级|持久卷",
+      "excerpt": "先确认配置页「存储空间」显示的实际数据目录。升级前保留数据目录，迁移时使用应用的迁移入口。Docker 请保留 /data 的持久卷，/media 是单独的媒体挂载。账本备份和完整数据目录备份覆盖的内容不同，换设备或迁移时保留完整数据目录。"
+    },
+    "cloud": {
+      "terms": "网盘|共享|挂载",
+      "excerpt": "把网盘用 CloudDrive2 等工具挂载成 Peach 可访问的目录，再在 Peach 配置媒体来源。NAS 的 SMB 共享也可作为媒体来源。Docker 里填写容器内路径，CloudDrive2 的动态挂载需要宿主 Linux 支持挂载传播。"
+    },
+    "troubleshoot": {
+      "terms": "报错|失败|排查|打不开|播放",
+      "excerpt": "记下 Peach 版本、部署方式、复现步骤和完整报错。访问失败时先核对网络、地址和监听设置。通过应用的诊断或反馈入口整理资料，公开反馈时遮盖令牌、Cookie、数据库和带签名的私有链接。"
     }
   }
 }

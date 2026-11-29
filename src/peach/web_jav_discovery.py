@@ -22,7 +22,7 @@ def _identity(connection, kind, name):
     return int(found["id"]) if found else f"name:{entities.normalize_entity_name(name)}"
 
 
-def _cached_movie(code, contract):
+def _cached_movie(code, contract, *, remember=True):
     from .javdb_public import PUBLIC_API, public_cache_scope, cache_checked_at
     metadata = discovery_metadata(contract)
     stored, _ = metadata.peek(code)
@@ -30,16 +30,16 @@ def _cached_movie(code, contract):
         return stored
     with public_cache_scope(contract.cover_root.parent / 'jav-public'):
         source = PUBLIC_API.peek_movie(code)
-        if source:
+        if source and remember:
             metadata.remember(code, source, checked_at=cache_checked_at('movie:' + code + ':'))
     return source or {}
 
 
-def _external(connection, contract):
-    web_feeds.register_listed(contract, connection)
+def _external(connection, contract, *, new_releases=False):
+    listed = web_feeds.register_listed(contract, connection, filter_tags=new_releases)
     rows = [dict(row) for row in connection.execute(
         "SELECT d.* FROM feed_discovery d WHERE d.ignored_at IS NULL AND "
-        + " AND ".join(web_feeds.LISTED) + " ORDER BY d.id")]
+        + " AND ".join(listed) + " ORDER BY d.id")]
     identities = {}
     excluded = entities.male_performer_ids(connection)
     decisions = load_genre_decisions(connection)
@@ -273,18 +273,6 @@ def _ranked(contract, scope, sort, descending, limit):
         tables=contract.ledger_tables_except(RANKING_UNREAD_TABLES), allow_stale=False)
 
 
-def _attach_studio_refs(contract, rows):
-    refs = {}
-    for row in rows:
-        studio = row.get("studio")
-        if not studio:
-            continue
-        if studio not in refs:
-            refs[studio] = {"name": studio, "has_logo": contract.has_logo(studio),
-                            "logo_version": contract.logo_version(studio)}
-        row["studio_ref"] = refs[studio]
-
-
 def q_jav_discoveries(contract, args):
     """口味采用 IDF/MMR；只读，资料补齐由 `w_jav_discovery_metadata` 起，进度另有轮询。"""
     scope = "library" if args.get("scope") == "library" else "external"
@@ -317,7 +305,7 @@ def q_jav_discoveries(contract, args):
             row["cover_version"] = contract.cover_version(row["code"])
             row["poster_box"] = contract.poster_box(row["code"])
             row.update(web_feeds.cover_state_fields(states, row["code"]))
-    _attach_studio_refs(contract, picked)
+    web_catalog.attach_studio_refs(contract, picked)
     response = {"scope": scope, "items": picked, "candidate_total": total, "sort": sort,
                 "ranking_method": "mmr" if sort == "taste" else "field-sort",
                 "direction": "asc" if args.get("direction") == "asc" else "desc",
@@ -394,7 +382,7 @@ def q_jav_releases(contract, args):
         picked = shown[(page - 1) * size:page * size]
         wanted = wants.wanted_keys(connection, (web_catalog.normalise_code_key(row["code"]) for row in picked))
     states = feed_followup.cover_states(contract, picked)
-    _attach_studio_refs(contract, picked)
+    web_catalog.attach_studio_refs(contract, picked)
     for row in picked:
         row["wanted"] = web_catalog.normalise_code_key(row["code"]) in wanted
         row.update(has_cover=contract.has_cover(row["code"]), cover_frame=contract.cover_frame(row["code"]),
@@ -454,7 +442,7 @@ def w_jav_release_metadata(contract, body):
 def _release_rows(contract, connection, *, taste):
     """新作候选：「发现」那批去重，出演换成解析后的规范名、厂牌换成规范名；按口味筛选或排序时计算口味分。"""
     unique = {}
-    for row in _external(connection, contract):
+    for row in _external(connection, contract, new_releases=True):
         unique.setdefault(web_catalog.normalise_code_key(row["code"]) or row["id"], row)
     rows = list(unique.values())
     if taste:

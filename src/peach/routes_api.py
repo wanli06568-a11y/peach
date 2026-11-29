@@ -30,6 +30,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
 from . import web_ai_custom_tasks, web_ai_library, ai_openai_oauth, ai_prompts, web_ai_search, ai_usage, interface_text, push_discovery, web_contract, web_tasks
+from . import web_ai_help
 from .field_owners import RevisionConflict
 from .folder_rules import FolderRuleConflict
 from .interaction import reveal_path
@@ -198,6 +199,27 @@ def ai_search_plan(request: Request, body: dict = Body(...), _args=Depends(requi
         return {**plan, "usage": usage}
     except UserFacingError as exc:
         return JSONResponse({**error_fields(exc), "usage": usage}, status_code=response_status(exc))
+
+
+@router.post("/api/ai-library/help-search")
+def ai_help_search(request: Request, response: Response, body: Any = Body(...), _args=Depends(require_auth)):
+    _ai_access(request)
+    payload = _ai_payload(body)
+    response.headers["Cache-Control"] = "no-store"
+    usage = None
+
+    def receive_usage(tokens):
+        nonlocal usage
+        usage = asdict(tokens) if tokens is not None else None
+
+    try:
+        result = web_ai_help.search(
+            request.app.state, payload, allow_oauth=host_ai_client(request), on_usage=receive_usage,
+            prompt_language=_ai_language(request, payload.get("prompt_language")),
+        )
+        return {**result, "usage": usage}
+    except UserFacingError as exc:
+        return JSONResponse(error_fields(exc), status_code=response_status(exc), headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/ai-library/external-search")
@@ -653,6 +675,33 @@ def background_issues(request: Request, _args: dict[str, str] = Depends(require_
     return {"issues": state.background_issues.collect(state, state.web_contract, config)}
 
 
+@router.get("/api/notification-context")
+def notification_context(request: Request, _args: dict[str, str] = Depends(require_auth)):
+    from . import access
+    from .web_local_access import local_client
+    from .startup_diagnostics import snapshot
+    from .settings_file import active
+
+    state = request.app.state
+    local = local_client(request)
+    settings = state.settings
+    result = {
+        "lan_without_password": local and settings.configured and settings.host in {"0.0.0.0", "::"}
+        and access.load(settings.access_path)["mode"] == "open",
+        "startup": None,
+    }
+    if local:
+        run = snapshot(active().directory("state")).get("capture")
+        if run and run["status"] != "capturing":
+            stages = run.get("stages", ())
+            stage = next((row["stage"] for row in reversed(stages) if row["status"] == "failed"), None)
+            if stage is None:
+                stage = next((row["stage"] for row in reversed(stages) if row["status"] == "unavailable"), None)
+            result["startup"] = {"status": run["status"], "started_at": run.get("started_at"),
+                                 "finished_at": run.get("finished_at"), "issue_stage": stage}
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
 def _conflict(error: TaskRunConflict) -> JSONResponse:
     """手动触发撞上在跑的那一轮：409，并带上挡路那一轮的 id。
 
@@ -695,6 +744,15 @@ def _json(payload) -> Response:
 
 @router.get("/api/{route:path}")
 def api_get(request: Request, route: str, args: dict[str, str] = Depends(require_auth)):
+    from . import product_usage, settings_file
+
+    features = product_usage.catalog_features(route, args)
+    if features:
+        return product_usage.observe_response(settings_file.active(), features, lambda: _api_get(request, route, args))
+    return _api_get(request, route, args)
+
+
+def _api_get(request: Request, route: str, args: dict[str, str]):
     if f"/api/{route}" in LOCAL_ONLY_ROUTES:
         request.app.state.local_only(request)
     state = request.app.state
@@ -736,6 +794,15 @@ def api_post(
     body: dict[str, Any] = Body(default_factory=dict),
     _args: dict[str, str] = Depends(require_auth),
 ):
+    from . import product_usage, settings_file
+
+    features = product_usage.post_features(route, body)
+    if features:
+        return product_usage.observe_response(settings_file.active(), features, lambda: _api_post(request, route, body))
+    return _api_post(request, route, body)
+
+
+def _api_post(request: Request, route: str, body: dict[str, Any]):
     sync = request.app.state.sync
     route_path = f"/api/{route}"
     if route_path in LOCAL_ONLY_ROUTES:

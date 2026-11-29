@@ -509,7 +509,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
     } finally { await opened.close(); }
   });
 
-  it('输入框失败态只把框线换成 danger 色：填充照静止态，原因用说明文字的灰', { timeout: 60_000 }, async () => {
+  it('输入框失败态保留原填充，边框和原因使用错误色', { timeout: 60_000 }, async () => {
     const opened = await openPlaylistsPage(browser);
     const { page } = opened;
     try {
@@ -530,11 +530,11 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
         return {
           fill: group.backgroundColor, outline: group.outlineColor, width: group.outlineWidth,
           reason: getComputedStyle(root.querySelector(':scope > [slot="errorMessage"]')!).color,
-          danger: probe('--color-border-error-default'), secondary: probe('--color-text-secondary'),
+          danger: probe('--color-border-error-default'), errorText: probe('--color-text-error-primary'),
         };
       });
       assert.deepEqual([looks.fill, looks.outline, looks.width, looks.reason],
-        [resting, looks.danger, '1px', looks.secondary]);
+        [resting, looks.danger, '1px', looks.errorText]);
     } finally { await opened.close(); }
   });
 
@@ -599,7 +599,7 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
             id: `tag-${at}`, k: `tag-${at}`, n: 123456 + at, aliases: [], hidden: false,
           })) } });
         });
-        await page.getByRole('button', { name: '添加屏蔽标签', exact: true }).click();
+        await page.getByRole('button', { name: '添加标签规则', exact: true }).click();
         const input = page.getByRole('combobox', { name: '标签名称' });
         const idle = await input.boundingBox();
         assert.ok(idle);
@@ -716,8 +716,8 @@ describe('设计决定：数据管理、索引页与资料页头', () => {
       const dot = page.locator('#index [data-alpha-tag][data-tag-cat="r34-artist"] [data-tag-dot]');
       await dot.waitFor({ timeout: 5_000 });
       assert.equal(await dot.evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(227, 108, 108)');
-      // 在线词表进了多选也有自己的浮条（隐藏、屏蔽内容），页底同样按它的实际高度留白。
-      await dock.getByRole('button', { name: '屏蔽内容', exact: true }).waitFor({ timeout: 5_000 });
+      // 在线词表浮条复用标签规则入口，页底按浮条的实际高度留白。
+      await dock.getByRole('button', { name: '设置标签规则', exact: true }).waitFor({ timeout: 5_000 });
       assert.equal(await dock.count(), 1, '在线词表只摆它自己那一条多选坞');
       const online = await dock.evaluate((element) => ({
         padding: parseFloat(getComputedStyle(document.querySelector('#index .peach-react')!).paddingBottom),

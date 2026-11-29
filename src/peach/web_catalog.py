@@ -118,14 +118,19 @@ def attach_cover_fields(contract: WebContract, item: dict) -> None:
         item['cover_version'] = contract.cover_version(key)
         item['poster_box'] = contract.poster_box(key)
 
+# 旧扫描保存服务器本地时间，在线入库和新版扫描已经含时区。投影沿用写入格式来分辨这两类值。
+_FIRST_SEEN_UTC = ("CASE WHEN a.first_seen GLOB '????-??-?? ??:??:??' "
+                   "THEN strftime('%Y-%m-%dT%H:%M:%SZ',a.first_seen,'utc') ELSE a.first_seen END")
+FIRST_SEEN_ORDER = f"julianday({_FIRST_SEEN_UTC})"
+
 #: 排序拆成「列 + 方向」两段：`{d}` 由方向填入。方向不进列键，`时长` 才能在同一枚
 #: 控件上翻转，而不是分裂成两个互斥选项，也不会有一个方向在界面上永远点不到。
 #: 每个方向都显式 `NULLS LAST`——升序时 SQLite 默认把 NULL 排在最前，
 #: 「时长最短」会先给出一整屏没有时长的条目。
 SORT_COLUMNS = {
     "name": "a.name COLLATE NOCASE {d} NULLS LAST, a.id {d}",
-    "new": "a.first_seen {d} NULLS LAST, a.id {d}",
-    "release": "a.release_date {d} NULLS LAST, a.first_seen {d} NULLS LAST, a.id {d}",
+    "new": FIRST_SEEN_ORDER + " {d} NULLS LAST, a.id {d}",
+    "release": "a.release_date {d} NULLS LAST, " + FIRST_SEEN_ORDER + " {d} NULLS LAST, a.id {d}",
     "size": "a.size {d} NULLS LAST, a.id {d}",
     "dur": "a.duration {d} NULLS LAST, a.id {d}",
     "played": "a.last_played {d} NULLS LAST, a.id {d}",
@@ -327,7 +332,7 @@ CATALOG_RANGE_COLUMNS = {
     "dur": ("number", "CASE WHEN a.duration>0 THEN a.duration END"),
     "plays": ("number", "COALESCE(a.play_count,0)"),
     "o": ("number", "COALESCE(a.o_count,0)"),
-    "new": ("timestamp", "unixepoch(a.first_seen)"),
+    "new": ("timestamp", f"unixepoch({_FIRST_SEEN_UTC})"),
     "played": ("timestamp", "NULLIF(CAST(a.last_played AS REAL),0)"),
     "release": ("date", "date(a.release_date)"),
 }
@@ -619,7 +624,8 @@ def q_items(contract: WebContract, args, *, playback_queue=False):
     sql = ("SELECT a.id,a.location,a.path,a.name,a.catalog_title,a.original_title,a.medium,"
            "a.creator,a.studio,a.code,a.release_date,a.size,"
            "a.duration,a.width,a.height,a.ctx_length,a.ctx_orient,a.snapshot_path,"
-           "a.play_count,a.first_seen,a.last_played,a.leave_ratio,a.feedback,a.disposal,a.disposal_reason,a.rating,a.o_count,"
+           f"a.play_count,{_FIRST_SEEN_UTC} AS first_seen,a.last_played,a.leave_ratio,a.feedback,"
+           "a.disposal,a.disposal_reason,a.rating,a.o_count,"
            "a.play_seconds,a.max_reached,a.seek_count,a.region,"
            f"{EFFECTIVE_REGION_SQL} AS effective_region,"
            "EXISTS(SELECT 1 FROM watch_queue w WHERE w.asset_id=a.id "
@@ -633,7 +639,26 @@ def q_items(contract: WebContract, args, *, playback_queue=False):
         # 为它单独再发一次请求只是把同一条 WHERE 又跑一遍。
         cnt, total_bytes, work_total = (
             _catalog_totals(contract, where, par, args) if include_total else (None, None, None))
-    # 卡片要显示出镜者和高权重标签，不能只有番号 —— 一次批量取，别 N+1
+    attach_catalog_card_identity(contract, rows)
+    sources = dict(_download_source_names(contract))
+    for r in rows:
+        r["cost"] = cost_for(r['location'], r.get('path'))
+        r["has_thumb"] = contract.has_snapshot(r["snapshot_path"])
+        r['has_local_poster'] = (contract.poster_root / f"{r['id']}_4.jpg").is_file()
+        attach_artwork_fields(contract, r)
+        # 卡片上的出镜者称谓、规范番号、版本徽章与详情页使用同一份投影。
+        attach_jav_display_fields(r, r.get("tags", ()), r.pop("_entity_kinds", ()),
+                                  sources.get(r["id"], ()))
+        r.pop("snapshot_path", None)
+        r.pop("path", None)                     # 路径不外发，串流走 id
+    attach_saved_follow_cards(contract, rows)
+    shown = orientation_member(args)
+    attach_multipart_groups(contract, rows, shown)
+    attach_edition_groups(contract, rows, shown)
+    return {"total": cnt, "work_total": work_total, "bytes": total_bytes, "items": rows, "has_more": has_more}
+
+def attach_catalog_card_identity(contract: WebContract, rows: list[dict]) -> None:
+    """批量投影馆藏卡片的署名和经过隐藏规则筛选的摘要标签。"""
     if rows:
         ids = [r["id"] for r in rows]
         qm = ",".join("?" * len(ids))
@@ -677,22 +702,19 @@ def q_items(contract: WebContract, args, *, playback_queue=False):
                 r["creator"] = r["creator_entity"]["name"]
             r["performer_total"] = len(refs) or len(all_performers)
             r["_entity_kinds"] = tuple(canonical)
-    sources = dict(_download_source_names(contract))
-    for r in rows:
-        r["cost"] = cost_for(r['location'], r.get('path'))
-        r["has_thumb"] = contract.has_snapshot(r["snapshot_path"])
-        r['has_local_poster'] = (contract.poster_root / f"{r['id']}_4.jpg").is_file()
-        attach_artwork_fields(contract, r)
-        # 卡片上的出镜者称谓、规范番号、版本徽章与详情页使用同一份投影。
-        attach_jav_display_fields(r, r.get("tags", ()), r.pop("_entity_kinds", ()),
-                                  sources.get(r["id"], ()))
-        r.pop("snapshot_path", None)
-        r.pop("path", None)                     # 路径不外发，串流走 id
-    attach_saved_follow_cards(contract, rows)
-    shown = orientation_member(args)
-    attach_multipart_groups(contract, rows, shown)
-    attach_edition_groups(contract, rows, shown)
-    return {"total": cnt, "work_total": work_total, "bytes": total_bytes, "items": rows, "has_more": has_more}
+
+
+def attach_studio_refs(contract: WebContract, rows: list[dict]) -> None:
+    refs: dict[str, dict] = {}
+    for row in rows:
+        studio = row.get("studio")
+        if not studio:
+            continue
+        if studio not in refs:
+            refs[studio] = {"name": studio, "has_logo": contract.has_logo(studio),
+                            "logo_version": contract.logo_version(studio)}
+        row["studio_ref"] = refs[studio]
+
 
 def con_tags(contract: WebContract, ids, qm):
     with contract.read_connection() as c:

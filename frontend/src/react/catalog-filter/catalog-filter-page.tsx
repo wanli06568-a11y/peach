@@ -107,7 +107,7 @@ function Glass(props: CatalogFilterProps) {
       top={props.trash ? null : (
         <div ref={scroll} data-catalog-scroll="">
           {scope.choices(t('catalog:catalogFilter.views'), props.views.map(({ k, ...view }) => ({ ...view, key: k })), actions.setView)}
-          <FilterTagStrip choices={tags} onSelect={actions.toggleTag} />
+          <FilterTagStrip choices={tags} onSelect={actions.toggleTag} pending={props.tiersPending} />
         </div>
       )}
       bottom={props.trash ? <TrashHead {...props} /> : <Head {...props} filters={
@@ -264,7 +264,7 @@ function TrashHead({ count, layout, sorts, actions }: CatalogFilterProps) {
     <>
       <span data-catalog-summary="">
         <Readout count={count} />
-        {count && count.total ? <Button size="small" variant="danger" data-empty-trash=""
+        {count && count.total ? <Button size="small" variant="secondary" data-empty-trash=""
           title={t('manage:manageHeader.emptyTrashTitle')} onClick={actions.emptyTrash}>{t('manage:shared.emptyTrash')}</Button> : null}
       </span>
       <span data-entity-sorts="">

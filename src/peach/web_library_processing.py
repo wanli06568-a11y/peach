@@ -5,7 +5,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from . import interface_text, settings_file
+from . import interface_text, product_usage, settings_file
 from .library_processing_scope import directory_choices, directory_config, scoped_config, scoped_assets
 from .library_processing import (ALL_STAGES, COLLECT_STAGE, COVERS_STAGE, SCAN_STAGE, STAGES,
                                 METADATA_STAGE, PREVIEWS_STAGE, _asset_selection,
@@ -374,8 +374,8 @@ def _active_issue_assets(contract, ids):
     with contract.database.read_connection() as connection:
         for offset in range(0, len(ids), 900):
             batch = ids[offset:offset+900]
-            active.update((asset_id, (path, seen)) for asset_id, path, seen in connection.execute(
-                'SELECT id,path,last_seen FROM asset WHERE disposal IS NULL AND id IN ('
+            active.update((asset_id, (path, seen, code)) for asset_id, path, seen, code in connection.execute(
+                'SELECT id,path,last_seen,code FROM asset WHERE disposal IS NULL AND id IN ('
                 + ','.join('?' * len(batch)) + ')', batch))
     return active
 
@@ -415,7 +415,7 @@ def _media_seen_again(issue, asset, state):
     from .library_diagnostics import _local_access
     if not _local_access(issue):
         return False
-    path, seen = asset
+    path, seen, _ = asset
     # 路径只在登记新文件、改名或移动成功后改变。原路径回来则用更新过的扫描水位。
     if path and issue.get('path') and issue['path'] != path:
         return True
@@ -437,10 +437,27 @@ def _reachable_sources(contract, rows):
             if row['state'] == 'ok' and row['checked_at'] is not None}
 
 
-def _resolved_issue(row, active, reachable, state):
+def _verified_catalog_cover(contract, issue, code):
+    from .images import measure_image_file
+    from .jav_cover_fetch import CATALOG_UNFINISHED_CODE
+    from .library_processing import cover_settled, cover_verified
+    from .western_artwork import artwork_key
+
+    if issue.get('message_code') != 'errors.libraryProcessing.coverUnfetched':
+        return False
+    params = issue.get('message_params')
+    problem = params.get('problem') if isinstance(params, dict) else None
+    if not isinstance(problem, dict) or problem.get('code') != CATALOG_UNFINISHED_CODE:
+        return False
+    path = Path(contract.cover_root) / (artwork_key(issue['asset_id'], code) + '.jpg')
+    return cover_settled(path) or cover_verified(path, measure_image_file(path))
+
+
+def _resolved_issue(contract, row, active, reachable, state):
     asset_id = row.get('asset_id')
     if type(asset_id) is int:
-        return asset_id not in active or _media_seen_again(row, active[asset_id], state)
+        asset = active.get(asset_id)
+        return asset is None or _media_seen_again(row, asset, state) or _verified_catalog_cover(contract, row, asset[2])
     if row.get('message_code') in _ROOT_ISSUES:
         params = row.get('message_params')
         source = params.get('source') if isinstance(params, dict) else None
@@ -468,7 +485,7 @@ def _pending_issue_rows(contract, state):
         return None
     active = _active_issue_assets(contract, {row['asset_id'] for row in rows if type(row.get('asset_id')) is int})
     reachable = _reachable_sources(contract, rows)
-    return [row for row in rows if not _resolved_issue(row, active, reachable, state)]
+    return [row for row in rows if not _resolved_issue(contract, row, active, reachable, state)]
 
 
 def _project_pending_issues(contract, state):
@@ -622,7 +639,7 @@ def retry_after_network_recovery(contract, sync=None):
         if (previous.get('status') != 'failed' or not previous.get('offline_skipped')
                 or not previous.get('retryable_asset_ids')):
             return None
-        return w_library_processing(contract, {'job_id': previous.get('job_id'), 'retry': []})
+        return w_library_processing(contract, {'job_id': previous.get('job_id'), 'retry': []}, automatic=True)
     except Exception:
         LOGGER.warning('Automatic retry of unfinished items after the network came back failed', exc_info=True)
         return None
@@ -677,7 +694,28 @@ def _directory_request(config, previous, body, stage, asset_ids, retry_ids, resu
     return directory_config(config, directory), {'directory': directory}
 
 
-def w_library_processing(contract, body, *, resume=False):
+def _track_processing_usage(config, operation, stage, asset_ids, *, resume, automatic):
+    if resume or automatic:
+        return operation
+    features = (
+        *(('library_scan',) if asset_ids is None and stage in (SCAN_STAGE, ALL_STAGES) else ()),
+        *(('library_collection',) if stage in (COLLECT_STAGE, METADATA_STAGE, COVERS_STAGE, ALL_STAGES) else ()),
+    )
+
+    def run(job_id):
+        finish = product_usage.measure(config, features)
+        try:
+            result = operation(job_id)
+        except Exception:
+            finish(False)
+            raise
+        if result.get('status') in ('complete', 'failed'):
+            finish(result['status'] == 'complete')
+
+    return run
+
+
+def w_library_processing(contract, body, *, resume=False, automatic=False):
     config = settings_file.active()
     if (body or {}).get('action'):
         return _control_action(contract, config, body)
@@ -700,7 +738,8 @@ def w_library_processing(contract, body, *, resume=False):
     control = control_for(config)
     mode = _initial_speed(contract, control, previous, body, resume=resume)
     control.request('set_speed', mode=mode)
-    def work(job_id):
+
+    def process(job_id):
         try:
             result = process_library(config, contract.db_path, contract.candidate_root, contract.cover_root,
                 job_id=job_id, retry_ids=retry_ids, stage=stage, asset_ids=asset_ids, incremental=incremental, library_id=library_id,
@@ -715,6 +754,7 @@ def w_library_processing(contract, body, *, resume=False):
                 report=lambda state: contract.library_processing_job.update(job_id, **{
                     key: value for key, value in state.items() if key != 'job_id'}))
             contract.library_processing_job.update(job_id, **{key: value for key, value in result.items() if key != 'job_id'})
+            return result
         finally:
             contract.cache_bust()
     # 起步那行字按这一趟真正要做的事写：点了「只扫描」却看到「读取本地资料」，
@@ -730,6 +770,7 @@ def w_library_processing(contract, body, *, resume=False):
     if directory_scope:
         estimate_ids = scoped_assets(estimate_config, contract.db_path, next(iter(estimate_config.library_catalog)), estimate_ids)
     library_name = config.library_catalog.get(library_id, {}).get('name', '')
+    work = _track_processing_usage(config, process, stage, asset_ids, resume=resume, automatic=automatic)
     result = contract.library_processing_job.start(
         work, restart=True, initial={**stage_fields(labels[stage]), 'requested_stage': stage,
                                     'library_id': library_id, 'library_name': library_name,
