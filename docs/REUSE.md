@@ -608,6 +608,8 @@ Windows 连接清理复用 [CPython 3.14.7 的 Proactor 对象协议](https://gi
 
 代码展示统一复用 `frontend/src/react/components/code-block.tsx`：BoardUI 已固定版本的 Button、语义颜色、排版与圆角，加现有覆盖式滚动条；包含语言标识、完整原文复制、可聚焦滚动区、剪贴板失败反馈与可选的屏幕截断。用于馆藏上传 JSON、CloudDrive2 TOML 和自定义来源 JSON。2026-10-19 核对 [BoardUI 官方目录](https://www.boardui.com/components) 与 `boardui list`，公开注册表没有独立 Code Block，故以现有原语组合 Peach 包装件；无需引入只为只读文本服务的语法解析依赖，也不复制 Pro 模板。组件测试覆盖原文复制与 HTML 文本安全，布局通过桌面和窄屏浏览器验证。无新增依赖，vendored 上游源文件保持原样。
 
+助手帮助沿用 react-markdown，使用固定版本的 [remark-gfm](https://github.com/remarkjs/remark-gfm) 解析公开文档里的 GFM 表格。表格使用 BoardUI 样式，围栏代码进入共享代码块，引用用 Markdown 语义和原文链接呈现。原始 HTML 和远程图片仍由现有渲染边界处理。
+
 研究附件归档复用标准库 SQLite 事务、gzip、SHA-256 与现有 `library_research.valid_projection`、容量字段校验和 `fsutil.atomic_write_text`，通过 `scripts/research_archive.py` 导入、汇总、清理及按实例删除。当前上传标签复用 `genre_taxonomy.CONTENT_GENRES` 的规范名称。诊断随机实例与研究实例分别保存在各自选择文件，日联系和快照回执沿用已有传输闸门。方案见 [ADR-0157](adr/0157-diagnostic-instances-and-research-receipts.md)。
 
 实体收藏复用 `profiles.read_settings` 与 `library_favorites.favorite_entities`，集中处理规范身份、重定向、标签选择、数量上限与去重，供页面和群体研究共用。命名筛选及 HTTP 展示由网页层负责；数据层不依赖网页模块。
@@ -896,6 +898,10 @@ SFW 开关键可在偏好设置的「内容显示」里改。主键按 `Keyboard
 PikPak WebDAV 同来源移动由 `organize_clouddrive.py` 提供，目录入口显式指定 `--pikpak-webdav --location pikpak --batch` 才启用。复用 CloudDrive 已存令牌与官方 `GetDownloadUrlPath` 的认证头；来源固定为 `https://dav.mypikpak.com`，认证不写入地址、日志或账本。协议依据 [PikPak WebDAV 官方说明](https://mypikpak.com/zh-TW/help-center/connected_apps/webdav/how_to) 与 [RFC 4918](https://www.rfc-editor.org/rfc/rfc4918)，HTTP 客户端复用已声明的 `httpx`，消息编码复用已声明的 `protobuf`，不新增依赖。官方 `GetSubFiles(forceRefresh=True)` 从来源根逐层读取完整目录，校验每层成员来源、父目录、重名与体积。同父改名使用官方 `RenameFile`；同来源、保持原名的跨目录移动使用官方 `MoveFile`，冲突策略为 `Skip`，明确关闭跨云移动与递归合并。WebDAV 只用 HTTPS `MKCOL` 创建所需父目录，改名与移动都走官方接口。官方回 false 或拒绝码（`INVALID_ARGUMENT`、`PERMISSION_DENIED` 等）且目录确认原件仍在、目标未出现时，本条记入回执 `failures` 并回滚，续跑跳过；原件与目标都在或都不在时才中止本批。`organize._rename` 对 A 盘默认拒绝，只有经 `organize.verified_renames` 注入官方核验改名时放行，未注入时各执行入口整批拒绝。单次 HTTP 应答上限 2 MiB，遍历上限 10,000 条。提交移动后只刷新涉及目录的缓存，沿完整祖先链取得路径与体积变化证据，再交回现有账本事务；最多四次只读确认，不重复提交移动。状态不确定时保留意图回执并停止，成功应答也必须取得完整成员变化证据。A 盘折叠目录使用不以点号开头的暂存名，保留同一套恢复回执；R 盘不进入该传输路径。
 
 A 盘同父目录改名复用 CloudDrive 官方 `RenameFile`；跨父且改名的操作拆为同父 `RenameFile` 和保留名称的官方 `MoveFile`，中间路径进入恢复回执并禁止覆盖。每步核对完整成员与体积；成功应答不替代路径核验。路径中的 `@` 保留为 URI 路径字符，其他字符使用 UTF-8 百分号编码。认证样本已移动时，最多另查两条馆藏内图片样本，仅提取既有认证，不读取媒体内容。
+
+模板批量整理和回滚会查询 CloudDrive 的活动挂载点，将本机媒体路径按最深且唯一的挂载点换算为云端路径，再核对配置前缀、WebDAV 目录与账号根。核验通过后，列目录、建目录、改名和移动均使用该 CloudDrive 实例的 gRPC 接口。`CreateFolder` 之后刷新父目录，确认新目录已出现。未取得挂载信息时沿用官方 WebDAV 直链认证；路径或账号冲突时停止。新回执记录账号摘要，供恢复时核对。
+
+同一轮路径核验中，原目录和目标目录共用上层目录的完整列表。每次提交前、提交后以及等待云端生效后的重试都会重新读取。只有父目录缺失时才进入建目录流程。
 
 推广网页资源目录中的横幅、标志和导航图片由 `junk._attachment_junk_reason` 进入复核队列。判据同时要求 `_files`、网址推广套话、域名、导航元素文件名和体积上限；继承的作品番号不豁免网页导航图片，作品图片、字幕、NFO 与普通 `_files` 目录保留。固定命名的推广附件（安装包、宣传视频、二维码卡片、下载站横幅）按扩展名、体积上限与整名收在词库 `resources/junk/promo_attachment_names.json`，由 `junk._promo_name_reason` 读取；命中只计复核档 `JUNK_REVIEW_SCORE`，未探测时长视频的推广目录、推广创作者位与体积证据同样只到复核档，这类分数单独凑不到 `trash_junk.py` 默认的自动移入回收站门槛 `AUTO_TRASH_SCORE`，不凭名称移入回收站或删除。永久删除仍走 `trash_junk.py --purge --review-csv` 和 `purge_assets`。
 

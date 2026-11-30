@@ -18,6 +18,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Library**: Organize PikPak files by template and roll back the batch after verifying moves in CloudDrive (#928). / **馆藏**：可按模板整理 PikPak 文件，并在 CloudDrive 核对文件位置后回滚上一批（#928）。
+
 - **Interface**: Search official setup and troubleshooting guides from the AI Assistant and open the source pages. / **界面**：AI 助手可查询官方安装与排障说明，并打开原文。
 - **Settings**: Connect OpenCode from AI settings and open its usage page there (#898). / **配置**：在 AI 配置中接入 OpenCode，并从服务卡打开用量页面（#898）。
 
@@ -42,6 +44,9 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Changed / 变更
 
+- **Interface**: Ask for Peach help and work with your library in one chat, attach files, and open sources at the relevant section (#942). / **界面**：AI 助手可在同一对话里解答使用问题、处理馆藏、接收附件，并打开来源的对应章节（#942）。
+- **Interface**: Give dialogs consistent titles, close controls, and scroll boundaries. Group feedback details and keep send actions visible. / **界面**：统一弹窗标题、关闭按钮和滚动边缘。反馈表单按内容分组，发送操作固定在底部。
+
 - **Playback**: Use one picture-in-picture mode for the toolbar, context menu, and I key, with automatic fallback to the Peach window (#910). / **播放**：工具栏、右键和 I 键共用画中画模式，自动模式在浏览器画中画不可用时使用 Peach 站内小窗（#910）。
 - **Desktop**: Windows lightweight installs fetch optional recognition models when they are first needed. / **桌面**：Windows 轻量安装在首次使用识别功能时下载所需模型。
 
@@ -51,6 +56,19 @@ Entries are written for users to scan: one sentence each, saying where something
 - **Interface**: Switch JAV Discover between cards and list, use shared controls in Online Catalog, and open performer profiles directly from the new releases row (#891). / **界面**：JAV 发现支持卡片和列表，在线目录复用列表控件，新作横排的署名可直接打开艺人资料页（#891）。
 
 ### Fixed / 修复
+
+- **Library**: Open the File Browser action menu with a right-click or long press and drag to select several rows. / **馆藏**：浏览文件支持右键或长按调出操作菜单，也可拖动框选多行。
+- **Interface**: Keep drag selection responsive in the library grid and shared lists. / **界面**：改善馆藏网格和共用列表的框选拖动响应。
+- **Following**: Load the Following feed and additional pages faster, including large image collections. / **关注**：加快关注动态首屏与翻页加载，包括含大量图片的帖子。
+
+- **Library**: File Browser can move, rename, trash and restore files on mapped CloudDrive2 115 mounts (#939). / **馆藏**：浏览文件可在已关联 CloudDrive2 的 115 挂载上移动、重命名、移入回收站和还原（#939）。
+- **Interface**: Use regular text for update banner actions and align headings, counts, and secondary labels with the app's type scale. / **界面**：更新横幅按钮使用常规字重，标题、计数和辅助文字统一采用应用字阶。
+
+- **Desktop**: Prevent the Windows tray from crashing during exit if the service becomes ready at the same time. / **桌面**：修复 Windows 托盘退出时恰逢服务就绪而崩溃的问题。
+
+- **Library**: The Trash shows files from all storage sources by default, including other mounted drives (#933). / **馆藏**：回收站默认显示所有来源的条目，包括其他已挂载网盘（#933）。
+
+- **Interface**: Remove the extra lines along the outside of the settings sidebar. / **界面**：修复设置弹窗左栏外沿的重复描边。
 
 - **Interface**: Improve small control hit areas and restore the sidebar navigation's glass highlight. / **界面**：扩大部分小控件的点击范围，并恢复侧栏导航的玻璃高亮。
 

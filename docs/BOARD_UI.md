@@ -30,7 +30,7 @@ JAV 与索引页、顶部管理导航、关注管理、复核分类、配置分�
 
 框内分组标题保留上下留白；框外标题的紧凑间距仅用于独立卡片布局。颜色行的悬停与展开反馈面横向铺满卡片、纵向覆盖相邻分隔线，内容与分隔线仍从左侧 12px 起算。边框保持占位，状态切换不改变行高。关注来源与 JAV 订阅源的暂停状态使用 `Chip` 的 `gray` 变体，主文字色随主题切换；创作者卡片末行的反馈面使用 8px 底部圆角，与外框 16px 圆角及 8px 留白保持同心。
 
-设置弹层的玻璃导航投影裁在左栏内。右栏标题的阴影只在正文滚过顶部留白后显示，回到顶部、切换分区或重新打开时收起；减少动态效果时立即切换。
+设置弹层的玻璃导航投影裁在左栏内。弹窗共用标题与操作栏样式。主正文滚进固定栏时用玻璃阴影标出边界，底部阴影随固定操作栏出现。回到对应边缘时阴影立即收起。反馈使用留白和浅底分组区分问题、诊断、公开发布与附件。
 
 ## 目录浏览
 
@@ -127,6 +127,20 @@ JAV 新作、想要清单和人工复核使用同一完整分页栏。每页数�
 Peach 使用现有 313ms 玻璃弹簧（stiffness 1700、damping 46、mass 1），从图标真实矩形变为搜索框，轮廓中途鼓起、回落，反向操作从当前可见矩形接续。关键帧限制在视口内，玻璃全程可见，文字不横向缩放。尺寸动画只作用于绝对定位的搜索层，建议面板在动画结束后显示；起止同高 36px、共用顶栏中心线。右侧按钮依次为搜索、沉浸、多选。
 
 未新增依赖；上游未作为完整搜索组件复刻。上游搜索交互与浏览器实测未取得：这次取证不走浏览器通道，只读了源码。
+
+## AI 助手
+
+对话与输入区在同一面板内按左右边缘对齐，消息本身保留阅读宽度。
+模型选择器复用 BoardUI 浮层和单选控件，左边切换供应商，右边搜索和选择模型。
+助手设置侧栏可调整头像、资料和回复偏好，保存在当前浏览器。任务模板与默认模型由 AI 接入页维护，
+模型选择器的选择作用于当前对话。
+样式和信息层级参考 [Multi-agent Chat](reference-snapshots/boardui-multi-agent-chat.md)。
+
+助手首屏的问题入口参考 [Chat Starter](https://www.boardui.com/templates/chat-starter) 的圆角按钮，常见问题和可重播演示保留各自的入口。
+[Questionnaire](https://www.boardui.com/components/questionnaire#single-select) 的公开页面示例提供编号选项。Peach 的选项来自当轮模型响应，数字键只在推荐回复区域内生效。
+[Web Search](https://www.boardui.com/components/web-search) 的来源行用于帮助回复。来源直接排在回复中，使用行距和分隔线分组。展开后可见引用原文，链接保留原文的章节锚点。Markdown 表格由 remark-gfm 解析并沿用 BoardUI 的表头和行分隔，围栏代码使用 Peach 共享代码块的嵌入样式。
+查询过程参考 [Agent Progress](https://www.boardui.com/components/agent-progress) 的 32px 步骤行和 [Task List](https://www.boardui.com/components/task-list) 的运行提示。保留现有查询轨迹，读数按实际请求状态变化。
+输入框内的 [Composer Attachments](reference-snapshots/boardui-composer-attachments.md) 样式由现有的附件卡、Button 和文件读取进度组成。
 
 ## 数据整理子页
 
