@@ -571,7 +571,7 @@ def _submitted_media_rows(rows: object) -> dict[str, list]:
 async def setup_submit_json(request: Request):
     """首启提交：校验一份答卷，全对就落盘；错误按题目 key 回给页面写回原位。
 
-    正文形态见 `docs/OPERATIONS.md`「首次设置的内部流程」。正文先换成扁平 dict：媒体
+    正文形态见 `docs/dev/RUNTIME_INTERNALS.md`「首次设置」。正文先换成扁平 dict：媒体
     文件夹三列是列表，其余是字串。错误按题目的 key 收集，访问密码的错误在 `access_password`；
     先报全部字段错误，字段都对了才看设置文件在不在（409，并发提交或重发，不能覆盖别人刚
     写好的那份）。
@@ -892,8 +892,9 @@ def agentation_bundle(request: Request, args: dict[str, str] = Depends(require_a
 @router.api_route("/site-icon/{name}", methods=["GET", "HEAD"])
 def bundled_site_icon(request: Request, name: str,
                       args: dict[str, str] = Depends(require_asset_auth)):
-    """随应用提供的来源标识，文件名只认已登记的五个来源。"""
-    if name not in {"javten.png", "fc2ppvdb.png", "avwikidb.png", "minnano-av.png", "github.png"}:
+    """随应用提供的来源标识，只接受登记的文件名。"""
+    if name not in {"javten.png", "fc2ppvdb.png", "avwikidb.png", "minnano-av.png",
+                    "github.png", "javdb.png", "missav.png"}:
         return PlainTextResponse("missing", status_code=404)
     path = PROJECT_ROOT / "resources" / "site-marks" / name
     if not path.is_file():

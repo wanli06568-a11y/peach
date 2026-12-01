@@ -1,8 +1,11 @@
 # ADR-0130：macOS 独立包用 Sparkle 2 做应用内更新
 
-- 状态：已采纳；代码已实施，2026-11-02 设置签名公钥，之后构建的 macOS 包启用
-- 日期：2026-11-01（2026-11-02 按实施结果修订）
+- 状态：已采纳
+- 日期：2026-11-01
+- 备注：代码已实施，2026-11-02 设置签名公钥，之后构建的 macOS 包启用
+- 修订：[ADR-0012](0012-version-and-update-boundary.md)（「只检查、不安装」不再覆盖独立包：macOS 独立包经 Sparkle 2 在应用内下载、验签并安装更新）
 - 关系：补充 [ADR-0012](0012-version-and-update-boundary.md) 的更新边界与 [ADR-0120](0120-standalone-update-client-compatibility.md) 的旧客户端兼容门槛；appcast 作业排在 [ADR-0127](0127-verified-release-artifact-promotion.md) 晋级发布的 GitHub Release 之后
+- 修订记录：2026-11-02 按实施结果修订
 
 ## 背景
 
@@ -79,7 +82,7 @@ Sparkle 由 `Autoupdate` 经 LaunchServices 重开应用，不带 LaunchAgent �
 1. **作业。** `release.yml` 的 `sparkle-appcast` 作业只在版本标签上、仓库变量 `SPARKLE_APPCAST_ENABLED` 为 `true` 时运行，排在 GitHub Release 公开之后，使用 `release` environment。
 2. **生成。** 每个架构下载本版本的 DMG 与线上现有 appcast（404 视为首次，其他错误中止），用官方 `generate_appcast --ed-key-file - --download-url-prefix <Release 下载地址> --maximum-versions 5` 从标准输入读私钥并追加本版本条目。工具挂载 DMG 读取包内 `Info.plist`，写出 `sparkle:version`、`sparkle:minimumSystemVersion`、`length` 与 `sparkle:edSignature`。
 3. **门槛。** `scripts/sparkle_appcast.py annotate` 补写迁移号，`verify` 核对本版本条目唯一且高于所有旧条目、下载地址与大小对得上实际 DMG、有签名、有最低系统版本、迁移号等于本提交的最高迁移号。签名由官方 `sign_update --verify` 用同一私钥核对。任何一项不过就不上传。
-4. **下载地址。** enclosure 指向同一 GitHub Release 的 DMG，与 `release_updates` 同版本优先 GitHub 的做法一致，也不依赖 R2 是否同步了 DMG。Sparkle 每个条目只有一个下载地址，没有备用源。
+4. **下载地址。** 完整 DMG 与适用的增量包分别指向同一 GitHub Release 的资产，与 `release_updates` 同版本优先 GitHub 的做法一致。Sparkle 为每个补丁读取一个地址。R2 保存同一份补丁供备用，客户端在补丁应用失败时回退到完整 DMG。
 5. **托管。** appcast 上传到 R2 的 `sparkle/macos-<架构>.xml`，经 `https://downloads.peach.video` 公开，缓存一分钟，上传后从公开入口完整下载核对。feed 放在自有域名，以后换存储后端不必改已装客户端。撰写时 `downloads.peach.video/releases.json` 最新为 v0.50.0，GitHub 发版流程不更新 R2 上的 DMG 与版本索引；appcast 作业只上传 appcast，需要的 R2 凭据要配进 GitHub 的 `release` environment。
 6. **架构分开。** 在 Apple 芯片上经 Rosetta 运行 x86_64 包时，继续拿到 x86_64 的更新，与 `release_updates.check` 用 `platform.machine()` 选 DMG 的行为一致。不用 2.9 起的 `sparkle:hardwareRequirements`：它只能声明「需要 arm64」，表达不了「只给 x86_64」。
 
@@ -99,7 +102,7 @@ Sparkle 由 `Autoupdate` 经 LaunchServices 重开应用，不带 LaunchAgent �
 | `release_updates.check`、`distribution.in_app_update()` | 不改：前者继续供设置页与接入前的客户端使用，后者继续只管 Windows 的 `standalone_update` |
 | `automatic_updates` | 不改：服务进程照常定期检查并刷新设置页状态，不发通知；菜单栏把同一份偏好映射给 Sparkle |
 | `scripts/MACOS_DOWNLOADS.md` | 启用前不改。启用后改为移除隔离标记的命令只在首次安装时需要 |
-| `docs/OPERATIONS.md`、`docs/REUSE.md` | 登记随包框架、启用步骤与选用理由 |
+| `docs/deploy/OPERATIONS.md`、`docs/REUSE.md` | 登记随包框架、启用步骤与选用理由 |
 
 ### 八、旧客户端兼容门槛
 

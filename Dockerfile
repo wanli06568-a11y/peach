@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 FROM python:3.15.2-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
 WORKDIR /app
@@ -33,7 +33,7 @@ RUN target="$(.venv/bin/python -c 'import pathlib, peach; print(pathlib.Path(pea
 FROM python:3.15.2-slim-trixie
 LABEL org.opencontainers.image.title="Peach" \
       org.opencontainers.image.source="https://github.com/peach-mitao/peach" \
-      org.opencontainers.image.documentation="https://github.com/peach-mitao/peach/blob/master/docs/DOCKER.md" \
+      org.opencontainers.image.documentation="https://github.com/peach-mitao/peach/blob/master/docs/deploy/DOCKER.md" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
 # amane 独立环境在构建阶段准备，空数据卷可直接调用。
 # Intel iHD 驱动 Debian 只出 amd64 包；arm64 镜像只带 Mesa VAAPI。

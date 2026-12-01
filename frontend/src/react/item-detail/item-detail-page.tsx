@@ -26,7 +26,7 @@ import { RiPlayLine, RiSubtractLine } from '@remixicon/react';
 import { CastPopover } from '../components/cast-popover';
 import type { WorkContextOperation } from '../components/work-context-menu';
 import { CatalogGridPage } from '../catalog-grid/catalog-grid-page';
-import { patchCatalogItems, replaceCatalogItem } from '../catalog-grid/catalog-grid';
+import { replaceCatalogItem } from '../catalog-grid/catalog-grid';
 import type { MediaItem } from '../catalog-grid/types';
 import { DetailFailure } from '../components/detail-failure';
 import { PendingWork, pendingRefetch, usePendingWorkRefetch } from '../components/pending-work';
@@ -43,13 +43,12 @@ import { IdentityCell, IdentitySeries } from '../components/identity-cell';
 import { MediaCarousel } from '../components/media-carousel';
 import { CatalogPicture } from './catalog-picture';
 import { LibraryAIPanel } from './library-ai-panel';
-import { ModalClose } from '../components/modal-frame';
+import { StageClose } from '../components/modal-frame';
 import { fetchJavDetail, javDetailKey } from '../jav-detail/jav-detail';
 import { busyProps } from '../settings/use-action';
 import { LIBRARY_PROCESSING_URL } from '../library-processing/library-processing';
 import { ExternalPlayback } from './external-playback';
 import { isPlayerGuidePreview } from '../../player/guide-preview';
-import { CoverCrop } from '../cover-crop/cover-crop-page';
 import { queryClient } from '../query';
 import { LibraryCompletionPrompt, missingPreviewIds } from '../library-processing/library-completion';
 import {
@@ -61,7 +60,7 @@ import {
   type DetailEntityRef, type DetailItem, type DetailQueue, type ItemDetailActions,
   type ItemDetailHelpers, type ItemDetailProps, type MediaGate, type PlaylistPayload,
 } from './item-detail';
-import { ItemEditButton, applySavedItem } from './item-edit';
+import { ItemCoverCrop, ItemEditButton, applySavedItem } from './item-edit';
 import { t } from '../../i18n';
 
 /** 字形原样取壳那一份 `icon()`：骨架与遗留详情画的就是它，换成别的字形接管那一拍会跳。 */
@@ -95,7 +94,7 @@ export function ItemDetailPage(props: ItemDetailProps) {
     if (error) return (
       <div data-stage-grid="" data-item-detail="">
         <div data-detail-failure="">
-          <CloseStage onClose={actions.close} />
+          <StageClose onClose={actions.close} />
           <DetailFailure detail={requestErrorMessage(error)} busy={result.isFetching || queueResult.isFetching}
             onRetry={() => { if (queueResult.error) void queueResult.refetch(); if (result.error) void result.refetch() }} />
         </div>
@@ -104,7 +103,7 @@ export function ItemDetailPage(props: ItemDetailProps) {
     return (
       <div data-stage-grid="" data-item-detail="">
         <div data-stage-media="" data-item-media="none">
-          <CloseStage onClose={actions.close} />
+          <StageClose onClose={actions.close} />
           <div data-item-placeholder="" />
         </div>
       </div>
@@ -112,11 +111,6 @@ export function ItemDetailPage(props: ItemDetailProps) {
   }
   return <Detail key={result.data.id} {...props} item={withPartLabel(result.data, queue)} queue={queue} />;
 }
-
-/** 关闭键。`id` 留着：Escape、点浮窗外面与壳的兜底都按 `#closeStage` 找它再点一下。 */
-const CloseStage = ({ onClose }: { onClose(): void }) => (
-  <ModalClose data-stage-close="" id="closeStage" title={t('catalog:shared.close')} onClick={onClose} />
-);
 
 function Detail(props: ItemDetailProps & { item: DetailItem; queue: DetailQueue | null }) {
   const { item, queue, actions, helpers } = props;
@@ -205,7 +199,7 @@ function MediaFrame({ item, gate, helpers, actions, autoplay, onEnded }: {
   return (
     <div ref={frameRef} data-stage-media="" data-item-media={gate || 'video'} data-item-gallery={hasPictures ? '' : undefined}
       data-item-picture={image !== -2 ? '' : undefined}>
-      <CloseStage onClose={actions.close} />
+      <StageClose onClose={actions.close} />
       <div data-player-toolbar="">
         <span data-player-stats-slot="" />
         {hasPictures ? <button type="button" data-jav-preview-toggle="" aria-pressed={image !== -2}
@@ -517,15 +511,9 @@ function ItemTitle({ item, queue, helpers, actions, onStatus, deleteAction }: {
   return (
     <DetailTitle textKey={String(item.title || item.name || '')} html={html} tools={
         <>
-          {/* 取景框存的是坐标不是图片：存完重取这一条，封面地址没变，变的是接口给的 `poster_box`。
-              背后网格里同一番号的卡不重取，就地换上新框，关掉详情看到的就是框过的样子。 */}
           {item.has_cover && (item.cover_key || item.code) ? (
             <span data-cover-crop-host="">
-              <CoverCrop code={item.cover_key || item.code || ''} coverUrl={coverUrl(item)} box={item.poster_box || null}
-                onSaved={(box) => {
-                  void queryClient.invalidateQueries({ queryKey: itemKey(item.id), exact: true });
-                  patchCatalogItems((one) => (one.cover_key || one.code) === (item.cover_key || item.code), { poster_box: box });
-                }} />
+              <ItemCoverCrop item={item} />
             </span>
           ) : null}
           {item.location === 'online' ? null : <SourceTools id={item.id} code={item.code || ''} actions={actions} onStatus={onStatus} />}

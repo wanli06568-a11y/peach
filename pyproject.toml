@@ -53,7 +53,7 @@ dependencies = [
   "qrcode==8.2",
   "pydantic==2.14.4",
   "resvg-py==0.5.0",
-  "sentry-sdk==3.0.1",
+  "sentry-sdk==3.0.2",
   "socksio==1.0.0",
   "starlette==1.10.0",
   "torznab==0.2.1",
@@ -88,7 +88,6 @@ build = [
 ]
 macos = [
     "pyobjc-framework-Cocoa==13.0; sys_platform == 'darwin'",
-    "pyobjc-framework-WebKit==13.0; sys_platform == 'darwin'",
 ]
 # numpy 本来就是 opencv 的传递依赖，这里显式钉住：`face_detect.decode` 直接 import 它
 # 把字节喂给 `cv2.imdecode`，被 import 的外部模块必须有声明的归属。

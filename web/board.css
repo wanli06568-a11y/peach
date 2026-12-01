@@ -323,9 +323,8 @@ body #stats [data-section-nav]{background:none;border-radius:0;padding:0;box-sha
 body #stats [data-section-nav] h2{margin:0 0 12px;padding:0;font:var(--board-body-medium);color:var(--color-text-primary)}
 body #stats [data-section-items]{gap:4px;border:0;overflow:visible}
 body #stats [data-section-items]>[aria-selected]{flex:none;min-height:var(--control-h);height:auto;padding:8px 12px;border:0;border-radius:var(--control-radius);background:none;box-shadow:none;text-align:left;font:var(--board-body-medium);color:var(--color-text-secondary)}
-body #stats [data-section-items]>[aria-selected]:hover{background:var(--color-background-primary-hover);color:var(--color-text-primary)}
+body #stats [data-section-items]>[aria-selected=false]:is(:hover,:focus-visible){background:var(--glass-control-hover);color:var(--color-text-primary)}
 body #stats [data-section-items]>[aria-selected=true]{background:var(--color-background-tertiary-default);color:var(--color-text-primary)}
-body #stats :is([aria-label="配置分区"],[aria-label="复核分类"])>[aria-selected=false]:hover{background:none;color:var(--color-text-primary)}
 body #stats [data-section-items]>[aria-selected]:focus-visible{outline:2px solid var(--color-border-focus-ring);outline-offset:-2px}
 @media(max-width:900px){
  body #stats [data-section-items]{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain}
@@ -485,7 +484,7 @@ button,input,select,textarea{font-family:inherit}
 .board-library-rows button>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board-library-menu footer{margin:14px -10px 0;padding:14px 18px 8px;border-top:1px solid var(--line)}
 .board-library-menu footer button{width:100%}
-/* 菜单面板的开合（boardui menu-styles.ts，登记在 docs/BOARD_UI.md）：150ms ease-out，透明度、scale .95、2px 模糊一起进出。
+/* 菜单面板的开合（boardui menu-styles.ts，实测登记在 docs/reference-snapshots/boardui-overlays-measured.md）：150ms ease-out，透明度、scale .95、2px 模糊一起进出。
    进场只填起点（backwards），放完就回到没有 transform／filter 的常态，不给面板留一层 blur(0) 光栅；退场填终点，等 dismissMenu 收走。
    缩放原点按开的方向：向下开从上沿长出来，向上开从下沿，侧开从左沿。减少动态效果时由 01-base 的全局规则关掉，dismissMenu 读到 none 就直接藏。 */
 @keyframes board-menu-in{from{opacity:0;transform:scale(.95);filter:blur(2px)}}
@@ -522,8 +521,6 @@ button,input,select,textarea{font-family:inherit}
 .board-glow-mark-glow{left:0;top:0;background:var(--glow-swatch,var(--ink))}
 .board-glow-mark-accent{left:0;bottom:0;z-index:1;background:var(--color-accent-500)}
 .board-glow-toggle[data-glow-off] .board-glow-mark-glow{display:none}
-/* 这一排两枚键悬停只提图标色，不抬底色：它们坐在侧栏那块玻璃上，一块 6px 圆角的灰方片
-   盖上去，玻璃在那一格里就断了。顶栏那批 `.ib` 站在实底上，那条抬填充的悬停照旧。 */
 .board-glow-toggle:hover,.board-foot-actions>#settingsBtn:hover{background:transparent;color:var(--ink)}
 .board-glow-toggle:focus-visible{outline:2px solid var(--tungsten);outline-offset:2px}
 /* 这张卡穿的是媒体库选择弹层那身液态玻璃，规则就是同一条，见下面 `.board-library-menu`
@@ -718,7 +715,7 @@ html.board-high-contrast [data-notification-menu][data-notification-menu]{backgr
 .board-library-menu footer{border-color:var(--glass-low)}
 .card:hover .pic::after,.card.selected .pic::after{box-sizing:border-box;border-radius:var(--pic-radius)}.card.selected .pic::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:none;border:2px solid var(--on-media)}.card.selected .pic,.card.selected:hover .pic{box-shadow:none}
 
-/* Board 公开基础控件：尺寸与来源登记在 docs/BOARD_UI.md。 */
+/* Board 公开基础控件：尺寸与来源登记在 docs/dev/BOARD_UI.md。 */
 body .vjs-peach-speed-range::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border:1px solid var(--color-border-button-default);border-radius:50%;background:radial-gradient(circle at center,#fff 3px,#e5e5e5 3.5px,#fff 4px);box-shadow:0 2px 4px light-dark(#0000001a,#00000080),inset 0 1px 0 #ffffffcc;cursor:grab;transition:scale calc(var(--spring-press-ms) * 1ms) var(--spring-press),box-shadow .15s}
 /* 抓住的时候手柄涨一圈，松开按同一条弹簧收回去。位置不参与任何过渡——手柄要贴着
    指针走，给它加一段缓动就是让它落在指针后面，滑块立刻变成拖不准的东西。 */
@@ -740,7 +737,8 @@ body .popmenu>:is(button,[role=option],[role=menuitem]):is(:hover,:focus-visible
    `padding:0` 和 `border:0` 抹平之后那一排就只剩十个光秃秃的图标。
    排除条件写的是那枚圆盘 `[data-link-icon]`（资料卡岛里的）本身，不写「有没有 `<img>`」：常见社媒的标记
    是内联 `<svg>`，一枚 `<img>` 都没有，按后一个判据照样漏进来。只认圆盘还把这条豁免收在
-   资料页那一排上。作品署名、头像和按钮外链各由自己的组件绘制。 */
+   资料页那一排上。作品署名、头像和按钮外链各由自己的组件绘制。
+   这几项排除写在 `:where()` 里、不计特异性：写成 `:not()` 会抬高整条规则，压过实体页控件自己的样式。 */
 body a[target=_blank]:not(:has([data-link-icon])):not(.cardlink):where(:not([data-button-link],[data-work-card-link],[data-media-avatar],[data-media-who])){display:inline-flex;align-items:center;gap:4px;min-height:20px;padding:0;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--tungsten);font-weight:500;text-decoration:none;text-underline-offset:3px}
 body a[target=_blank]:not(:has([data-link-icon])):not(.cardlink):where(:not([data-button-link],[data-work-card-link],[data-media-avatar],[data-media-who])):is(:hover,:focus-visible){background:transparent;text-decoration:underline;box-shadow:none}
 [data-button-group]{display:inline-flex;align-items:center;overflow:hidden;border:1px solid var(--color-border-button-default);border-radius:10px;background:var(--color-background-primary-default);box-shadow:var(--elevation-xs)}
@@ -831,16 +829,14 @@ html.board-high-contrast :is(.card .badge,[data-glass-pane]){background:var(--gr
   backdrop-filter:var(--glass-pick);-webkit-backdrop-filter:var(--glass-pick);
   box-shadow:inset 0 0 0 1px var(--glass-rim),var(--glass-pick-shadow)}
 .board-filter-frame #count{min-height:48px}
-/* 复核分类长成次级菜单：底下那一屏是同一份复核队列换了个筛法，十枚下划线并排会
-   把它读成十块各不相干的内容。药丸走全站横排互斥那一套——选中只有填充，未选中
-   悬停只提文字色。键盘行为仍是 tablist，方向键在同一条里移动焦点。 */
+/* 复核分类使用页签底色，方向键在同一条里移动焦点。 */
 /* 药丸的字要和标题同一条左边，所以整排往外挪掉一枚药丸的内边距——对齐看的是文字，
    不是药丸那块底。 */
 /* 这一条跟标题、面包屑和下面那块浮层同一条左边。往外挪 12px 能让第一个标签的字
    顶到那条线上，代价是选中那块底色比整页任何东西都往左出去一截。 */
 .reviewtabs{margin-inline:0}
 .reviewtabs button{height:32px;padding:0 12px;gap:6px;border-radius:var(--control-radius);color:var(--color-text-secondary);font:var(--board-body)}
-.reviewtabs button:hover{background:none;color:var(--color-text-primary)}
+.reviewtabs button[aria-selected=false]:is(:hover,:focus-visible){background:var(--glass-control-hover);color:var(--color-text-primary)}
 /* ── 复核队列的分页条照 Board 的 Pagination（pagination.tsx）：nav 两端对齐、gap 8；上一页／下一页是 32px 的次级小键
    （圆角 8、内边距 6/8）；页码 32×32、圆角 8、Body Medium，当前页借次级键的面（primary 底、border-button 描边、xs 阴影），
    其它页码只有文字，悬停 primary-hover 底；「…」是三级文字色。页码格不做过渡：动了背景和阴影，换页时上一枚当前页会

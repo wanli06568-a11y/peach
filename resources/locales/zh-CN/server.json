@@ -1126,6 +1126,7 @@
       "navigationOrdersInvalid": "导航排序需要已知分组与顺序数组",
       "performerNameLanguageInvalid": "performerNameLanguage 只收 zh-CN、ja、en、ja-local 或 local-ja",
       "sortControlsInvalid": "排序项设置需要有效分组、顺序和隐藏项数组",
+      "sidebarFiltersInvalid": "侧栏筛选的分组或顺序无效",
       "tableLayoutsInvalid": "表格列布局设置无效",
       "browsePreferencesInvalid": "浏览或外观偏好无效",
       "profileMissing": "profile {{profile}} 不存在",
@@ -2246,6 +2247,17 @@
       "unreadable": "读不出这张图片，请换一张 JPEG、PNG 或 WebP",
       "tooSmall": "图片太小，至少要 200 × 200",
       "nothingToRestore": "这部片用的不是换上的封面，没有可恢复的"
+    },
+    "catalogMembership": {
+      "profileDetailsInvalid": "请检查资料格式，并填写完整的 HTTP 或 HTTPS 链接。",
+      "profileChanged": "档案资料已发生变化，请刷新后重新编辑。",
+      "profileNameUnavailable": "请选择已有名称，或先添加别名。该名称也可能已被其他档案使用。",
+      "aliasesInvalid": "最多填写 20 个别名，每个不能超过 200 个字。",
+      "descriptionInvalid": "简介不能超过 2,000 个字。",
+      "aliasTaken": "「{{alias}}」已是同类档案的名称，请换一个别名。",
+      "selectionInvalid": "请选择有效的归属档案和馆藏视频。厂牌和系列每次只能选择一项。",
+      "videoMissing": "部分视频已不在馆藏里，请重新选择。",
+      "planChanged": "馆藏或归属已变更，请重新查看归类范围。"
     },
     "itemEdit": {
       "assetMissing": "这部影片已经不在馆藏里",
@@ -3861,7 +3873,7 @@
       "bodyNames": "标题未自述，但正文出现厂牌名；需人工看图确认",
       "noName": "标题与正文都没有厂牌名（标题：{{title}}）",
       "noCandidates": "没有可推导的候选域名",
-      "platform": "发行平台不是厂牌，没有「厂牌官网」可查；链接按平台登记，有实际卖主的账号才是 creator（docs/SOURCING.md）",
+      "platform": "发行平台不是厂牌，没有「厂牌官网」可查；链接按平台登记，有实际卖主的账号才是 creator（docs/dev/IDENTITY.md）",
       "unreachable": "取不到：{{error}}"
     },
     "webLibraryShortcuts": {
@@ -4407,7 +4419,7 @@
     },
     "settingsFile": {
       "comment": {
-        "header": "Peach 设置文件。优先级：环境变量 > 本文件 > 程序默认值；手动修改后重启服务生效。\n本文件保存在 Peach 数据目录中；该目录由 PEACH_DATA_ROOT 或项目旁的 peach-data 决定。\nDocker：本文件位于 /data/config.toml；将 /data 放在数据卷中，重建容器时保留该卷。\nDocker 中的 /media 是容器内的媒体目录，宿主机目录由 Compose 挂载到这里。\nDocker 部署说明：https://github.com/peach-mitao/peach/blob/master/docs/DOCKER.md\n生成入口：peach init（Peach 数据目录：{{dataRoot}}）",
+        "header": "Peach 设置文件。优先级：环境变量 > 本文件 > 程序默认值；手动修改后重启服务生效。\n本文件保存在 Peach 数据目录中；该目录由 PEACH_DATA_ROOT 或项目旁的 peach-data 决定。\nDocker：本文件位于 /data/config.toml；将 /data 放在数据卷中，重建容器时保留该卷。\nDocker 中的 /media 是容器内的媒体目录，宿主机目录由 Compose 挂载到这里。\nDocker 部署说明：https://github.com/peach-mitao/peach/blob/master/docs/deploy/DOCKER.md\n生成入口：peach init（Peach 数据目录：{{dataRoot}}）",
         "directories": "Peach 数据目录下的子目录，例如 database、logs；省略时使用同名目录。\n也可填写绝对路径。Docker 中相对目录位于 /data 下；其他目录需要单独挂载并保留数据。",
         "locations": "通常在网页的媒体目录中填写实际目录即可；Peach 保存时自动维护本表和 [media.mounts]。\n以下说明供手动编辑配置参考；已有影片按本表查找文件，改成不匹配的值会使影片无法读取。\nlocal、115、pikpak 等键表示媒体来源；值是数据库中影片路径的目录前缀。\nPeach 数据库在所有系统上都保存 Windows 格式的路径，例如 R:\\media\\a.mp4。\n因此 Docker / Linux / macOS 也使用本表；R:\\media 无需在这些系统上实际存在。\n例：本表 local = 'R:\\media'，[media.mounts] local = '/media'。\nPeach 会把数据库中的 R:\\media\\a.mp4 转换为 /media/a.mp4，再读取文件。\n本表必须匹配数据库中的路径；Docker / Linux / macOS 搬动实际目录时保留本表，修改 [media.mounts]。\nWindows 示例：local = ['D:\\Videos', 'E:\\Movies']，直接使用本机媒体目录。",
         "libraries": "[media.locations] 中的目录前缀 -> 界面显示的媒体库名称；不写时取目录名。\n名称与路径表是身份配置的兼容投影；媒体库归属以 library_catalog 和 storage_roots 为准。",
@@ -4416,7 +4428,7 @@
         "mounts": "与 [media.locations] 使用相同的媒体来源键；值是 Peach 实际读取文件的目录。\nDocker 填容器内路径，例如 local = '/media'；宿主机目录在 Compose 的 volumes 中配置。\nLinux / macOS 也使用本机绝对路径，例如 /mnt/media 或 /Volumes/Media。\n一个来源有多个目录时，两表都写数组，目录数量和顺序必须相同。\nDocker / Linux / macOS 必须提供实际目录，否则无法读取该来源的媒体文件；媒体记录仍保留。\nWindows 直接读取 [media.locations] 中的目录，无需填写本表。",
         "server": "Docker 服务固定监听 0.0.0.0:8900；宿主机访问地址与端口由 Compose 配置。\n此处 host、port 用于直接运行 peach serve；Docker 入口参数优先。\nmdns_name 在局域网里必须唯一：两台机器同名会互相抢占。\nreview_writer_origin 是允许修改数据库的设备的地址；只读设备通过它获取待确认资料。\n留空表示本机不显示另一台设备的待确认资料。",
         "replication": "两台电脑之间的数据库复制设置（ADR-0017）；只有一台允许修改数据库，另一台只读。\n单机与独立 Docker 部署保持 enabled = false。\n关闭时不启动同步观察器、不探测 SMB；桌面托盘不显示 Ledger 菜单项。\nshared_root 是两台电脑交换数据库副本的目录；留空时使用 Peach 数据目录旁的 peach-sync。\nsmb_* 用于连接另一台电脑的共享目录；留空时不连接共享目录。",
-        "tunnel": "Cloudflare Tunnel 默认关闭；打开前必须先设置访问密码。\nbinary 留空时按内置包、PEACH_CLOUDFLARED 和 PATH 的顺序寻找 cloudflared。\nmode = \"quick\" 是随机地址的临时链接；\"named\" 用自建命名隧道，只在源码开发\n环境可用，需要 hostname（Cloudflare 后台绑定的公开主机名）和 token（隧道令牌）。\ntoken 是凭据：这个文件是它唯一的存放处，不要复制到别处，也不要提交进 Git。"
+        "tunnel": "Cloudflare Tunnel 默认关闭；打开前必须先设置访问密码。\n按环境变量 PEACH_CLOUDFLARED、binary、内置包、PATH 的顺序寻找 cloudflared；\n设了环境变量时不读 binary。\nmode = \"quick\" 是随机地址的临时链接；\"named\" 用自建命名隧道，只在源码开发\n环境可用，需要 hostname（Cloudflare 后台绑定的公开主机名）和 token（隧道令牌）。\ntoken 是凭据：这个文件是它唯一的存放处，不要复制到别处，也不要提交进 Git。"
       }
     },
     "mountReachability": {

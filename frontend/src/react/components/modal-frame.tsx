@@ -7,13 +7,14 @@
  * 宽度按用途取一档：换头像一排四张候选、裁剪封面放得下整张封套、填一份表同
  * `ui-kit/modal.css` 里 `.ui-geist-modal` 的同档宽度。 */
 import type { ComponentProps } from 'react';
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useFocusVisible } from 'react-aria';
 import { Dialog, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { RiCloseLine } from '@remixicon/react';
 import { IconButton } from '@/components/base/buttons/icon-button';
 import { cx } from '@/utils/cx';
 import { t } from '../../i18n';
+import { spriteGlyph } from './sprite-glyph';
 
 const WIDTH = {
   'avatar-picker': 'max-w-avatar-picker',
@@ -22,6 +23,17 @@ const WIDTH = {
   collections: 'max-w-4xl',
   tutorial: 'max-w-2xl',
 } as const;
+
+/** 调用方在退场完成后卸载正文，输入与滚动位置保留到最后一帧。 */
+export function useModalExit(onClose: () => void) {
+  const [isOpen, setOpen] = useState(true);
+  const afterExit = useRef<(() => void) | undefined>(undefined);
+  return {
+    isOpen,
+    dismiss: (after?: () => void) => { afterExit.current = after; setOpen(false) },
+    exited: () => { const after = afterExit.current; afterExit.current = undefined; onClose(); after?.() },
+  };
+}
 
 export function ModalFrame({ isOpen, onOpenChange, width, label, children, surfaceClassName = '', surfaceData, portalContainer, shouldCloseOnInteractOutside,
   fullScreen = false, fitVisualViewport = false, onExited, side, role }: {
@@ -86,8 +98,20 @@ export function ModalFrame({ isOpen, onOpenChange, width, label, children, surfa
   );
 }
 
-export function ModalClose({ label = t('catalog:shared.close'), ...props }: Omit<ComponentProps<typeof IconButton>, 'aria-label' | 'icon' | 'size'> & { label?: string }) {
-  return <IconButton {...props} data-modal-close="" size="small" icon={RiCloseLine} aria-label={label} />;
+type ModalCloseProps = Omit<ComponentProps<typeof IconButton>, 'aria-label' | 'size' | 'icon'> & {
+  label?: string;
+  icon?: ComponentProps<typeof IconButton>['icon'];
+};
+
+export function ModalClose({ label = t('catalog:shared.close'), icon = RiCloseLine, ...props }: ModalCloseProps) {
+  return <IconButton {...props} data-modal-close="" size="small" icon={icon} aria-label={label} />;
+}
+
+const stageCloseGlyph = spriteGlyph('x');
+
+/** 播放舞台按 #closeStage 定位；叉号与播放器控件使用同一枚线条图标。 */
+export function StageClose({ onClose, label = t('catalog:shared.close') }: { onClose(): void; label?: string }) {
+  return <ModalClose data-stage-close="" id="closeStage" icon={stageCloseGlyph} label={label} title={label} onClick={onClose} />;
 }
 
 export function ModalHeader({ title, description, meta, leading, actions, onClose, closeLabel, closeDisabled, ...props }:

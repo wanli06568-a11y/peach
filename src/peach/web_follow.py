@@ -1465,6 +1465,14 @@ def online_tag_inventory(connection):
             for row in _follow_tag_index(store, items, policy, evidence=True)]
 
 
+def _sort_index_rows(rows, sort):
+    if sort in {"name-asc", "name-desc"}:
+        rows.sort(key=lambda row: (row["k"].casefold(), row["k"]), reverse=sort == "name-desc")
+    elif sort in {"count-asc", "count-desc"}:
+        direction = -1 if sort == "count-desc" else 1
+        rows.sort(key=lambda row: (direction * row["n"], row["k"].casefold(), row["k"]))
+
+
 def q_follow_tags(contract, args) -> dict:
     """在线标签词表，供标签页和左侧抽屉列出关注页那一套标签。
 
@@ -1495,6 +1503,7 @@ def q_follow_tags(contract, args) -> dict:
     rows = [row for row in rows
             if (not wanted_type or row["cat"] == wanted_type)
             and (not query or any(query in word.casefold() for word in [row['k'], *row.get('aliases', [])]))]
+    _sort_index_rows(rows, args.get("sort"))
     return {"kind": "tags", "scope": "online",
             "items": rows[offset:offset + limit],
             "total": len(rows),
@@ -1554,6 +1563,7 @@ def q_follow_authors(contract, args) -> dict:
     rows = [row for row in contract.cached_until_changed(
         "follow-authors", lambda: _follow_author_rows(contract), tables=FOLLOW_GROUP_TABLES)
             if not query or query in row["k"].casefold()]
+    _sort_index_rows(rows, args.get("sort"))
     page = [dict(row) for row in rows[offset:offset + limit]]
     portraits = _author_portraits(contract, {row['entity_id']: row['k'] for row in page if row['entity_id']})
     for row in page:
@@ -2337,7 +2347,7 @@ def w_follow_check(contract, body) -> dict:
     「抓更早的一页」就是它。`backfill_all` 与 `rewind` 只跟着 `older` 生效，是存量行
     重抓的运维入口、不进界面：前者一页记完接着抓到尽头，后者把这一轮的起点拨回第
     1 页。连接器新学到一个字段（图片宽高、封面）之后，已经入库的旧行要靠这一组参数
-    重走一遍才补得上，做法见 `docs/REUSE.md`「关注检查」一条。
+    重走一遍才补得上，做法见 `docs/dev/FOLLOWS.md`「从哪些来源读更新」。
     """
     if "sources" in body and (not isinstance(body["sources"], list)
             or not body["sources"] or not all(type(value) is int for value in body["sources"])):
