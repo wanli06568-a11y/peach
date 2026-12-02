@@ -517,12 +517,6 @@
   "generate_brand_assets": {
     "smallOnlyHelp": "source is an already generated 1024 square peach-logo.png; only re-render the small images"
   },
-  "run_gitlab_runner": {
-    "description": "Run the existing Windows runner entry as a console-less process so no terminal window opens.",
-    "entryMissing": "The runner directory is missing a regular entry file: {{name}}",
-    "pwshMissing": "PowerShell 7 not found",
-    "windowsOnly": "The console-less runner launcher is Windows only"
-  },
   "machine_lock": {
     "description": "Run one command while holding every machine-wide test slot, then release them.\n\nThe local CI runner's build, smoke and image jobs use it to queue on the same slots as local tests (`scripts/test_slots.py`, ADR-0172), taking all of them like a full run;\nif the command calls the test entry again, the entry sees the slots are held by its parent and does not queue a second time.\n\nUsage: python scripts/machine_lock.py [--wait SECONDS] -- COMMAND ARGS...\n",
     "waitHelp": "Maximum seconds to wait; within the CI job time limit this is enough for one full local run",
@@ -1904,6 +1898,7 @@
     "workerWorktreeRequired": "The worker must have exactly one clean, registered worktree",
     "rebaseConflict": "The target branch moved on and the automatic rebase hit conflicts, so it was rolled back; resolve them in the worktree and verify again",
     "bundleSubject": "build(web): rebuild the frontend bundle on the mainline",
+    "changelogSubject": "docs(changelog): merge repeated groups in the Unreleased section",
     "rebuildFailed": "Rebuilding the frontend bundle after the rebase failed; the branch is rebased but not pushed. Log: {{log}}",
     "rebasedReverifying": "The target branch moved on: the worker branch was rebased onto {{branch}}; reverifying while holding the lock.",
     "rebasedPushFailed": "Pushing the rebased worker branch failed: {{error}}",
@@ -1982,6 +1977,7 @@
     "moreEntries": " ({{count}} more)",
     "unlabeledEntries": "The {{version}} section of {{file}} still has entries without an area label: {{preview}}{{remainder}}",
     "entriesWithoutReference": "The {{version}} section of {{file}} has entries without a source number; end each with (#issue or PR number): {{preview}}{{remainder}}",
+    "entriesFromOtherReleases": "The {{version}} section of {{file}} has entries that only cite separately released repositories (userscript, website, demo site); record those in that repository's own changelog, and if Peach changed too, describe the Peach change with a Peach number: {{preview}}{{remainder}}",
     "longEntry": "{{version}}: {{line}}…",
     "entriesTooLong": "{{file}} has entries whose Chinese is over {{limit}} characters or whose English is over {{english_limit}}; rewrite each as one sentence: {{preview}}{{remainder}}",
     "notBilingual": "The {{version}} section of {{file}} has lines not written as `English / 中文`, or English still reading TODO: {{preview}}{{remainder}}",
@@ -1996,6 +1992,9 @@
     "helpApply": "Write to {{file}}",
     "helpNotes": "Print the Release body for this version",
     "helpTo": "Write the Release body or review checklist to this UTF-8 file",
+    "helpTidy": "Merge repeated groups in the {{unreleased}} section, put them in order, and write the file back",
+    "tidied": "Tidied the {{unreleased}} section of {{file}}",
+    "alreadyTidy": "The {{unreleased}} section of {{file}} is already tidy; nothing changed",
     "helpReview": "Print the checklist for reviewing this version against the last published release",
     "helpReviewRef": "Read the changelog from this release commit when preparing to tag it",
     "duplicateReviewEntries": "The {{version}} Release notes repeat entries; combine them: {{preview}}{{remainder}}",
@@ -2122,16 +2121,6 @@
     "reuseUnavailable": "No test proof found for the same content on the pull request; running as usual: {{error}}",
     "reusedSummary": "This merge commit's content tree already passed on the pull request; reusing that run's test proof: {{url}}",
     "description": "Build the CI matrix from the verified baseline and the commit's impact; unknown scope and manual runs use the full suite."
-  },
-  "ci_scope": {
-    "pipelinesNotArray": "The pipeline list is not an array",
-    "noVerifiedAncestor": "No recent successful master pipeline is an ancestor of this commit",
-    "noVerifiedPipeline": "Could not get the verified master pipelines ({{error}})",
-    "cannotCompare": "Cannot compare against {{base}} ({{error}})",
-    "pipelineChanged": "Pipeline definitions changed: {{files}}",
-    "baseline": "Baseline {{base}}; {{explanation}}",
-    "selection": "Master test selection: {{reason}}",
-    "description": "Test selection for the GitGud master pipeline: the domains changed since the last verified master, plus each platform's platform-sensitive tests.\n\nThe CI script reads the output line by line: the first line is `full` or the verified baseline commit; when a baseline is available, each following line is one\n`-Focus` selector. No baseline, a baseline outside the current history, or changes on a surface that requires full all yield `full`.\nTag pipelines skip this and run the full suite (ADR-0119).\n"
   },
   "ci_test_evidence": {
     "planJobOnly": "Test proof is only produced by the Test plan job",
