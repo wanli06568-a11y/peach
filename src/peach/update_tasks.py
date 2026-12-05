@@ -229,7 +229,11 @@ def reserve(db: Path, *, owner: int | None = None, busy: str | None = None) -> s
             "pid": owner if owner is not None else os.getpid(), "token": token,
             **({"busy_code": busy} if busy else {})}, ensure_ascii=False))
         from .job_recovery import request_pause
-        request_pause(db)
+        try:
+            request_pause(db)
+        except Exception:
+            release(db, token)
+            raise
         return token
 
 

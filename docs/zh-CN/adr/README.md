@@ -297,6 +297,7 @@ ADR 是历史记录：合入后正文保持原样，后来的变化由新的 ADR
 | [0127](0127-verified-release-artifact-promotion.md) | 从成功演练晋级发行产物 | 已采纳 | 发行产物从成功的发布演练直接晋级，打标签时不重新构建。 | 修订 0121；被 0183 修订 |
 | [0129](0129-name-and-logo-policy.md) | 名称与标识单独成文，不改源码许可证 | 已采纳 | 名称与图标的使用条件写在单独的政策里，源码许可证保持不变。 | — |
 | [0130](0130-macos-sparkle-in-app-update.md) | macOS 独立包用 Sparkle 2 做应用内更新 | 已采纳 | macOS 独立包用 Sparkle 2 做应用内更新，配置签名公钥后才启用。 | 修订 0012 |
+| [0188](0188-macos-confirm-cached-updates.md) | macOS 下载完成后确认安装 | 已采纳 | 后台下载验签，确认后再预约安装。 | 修订 0130 |
 | [0137](0137-release-sums-ed25519-signature.md) | Windows 应用内更新校验发布摘要的 Ed25519 签名 | 已采纳 | Windows 应用内更新先校验发布摘要文件的 Ed25519 签名，签名不对就不升级。 | 修订 0012 |
 | [0140](0140-docker-one-click-update-via-watchtower.md) | Docker 部署经可选 Watchtower 在页面里一键更新 | 已采纳 | Docker 部署可选配 Watchtower，在页面里一键更新，只在用户点击时更新。 | — |
 | [0147](0147-image-also-published-to-ghcr.md) | 镜像同时发布到 ghcr.io | 已采纳 | Docker 镜像在 Docker Hub 之外同时发布到 ghcr.io。 | — |
@@ -316,6 +317,7 @@ ADR 是历史记录：合入后正文保持原样，后来的变化由新的 ADR
 | [0172](0172-machine-wide-test-slots.md) | 正式测试入口按整机名额排队 | 已采纳 | 正式测试入口按整机名额排队，默认同时 2 个，按预计负载占名额。 | 修订 0128；被 0185、0187 修订 |
 | [0178](0178-one-verification-per-content.md) | 同一份内容只验证一次 | 已采纳 | 同一份内容只验证一次：普通改动以 PR 的 CI 测试为正式证明，主线合并沿用它。 | — |
 | [0185](0185-test-slot-reservation-and-backfill.md) | 整机测试名额由队首占住，估得及的短任务回填 | 已采纳 | 队首空出哪个名额占哪个、拿到不放；它暂时用不上的名额只借给预计赶得及的 1 名额运行。 | 修订 0172；被 0187 修订 |
+| [0186](0186-reference-sources-keep-no-third-party-text.md) | 参考来源只登记不存原文，记录许可并支持作者退出 | 已采纳 | 仓库只登记参考来源的哈希、revision、许可和说明，原文只缓存在本机数据目录；作者要求退出的来源不再检查，也不能重新登记。 | — |
 | [0187](0187-full-suite-lock-after-slots.md) | 本机全量先凑名额再排全量锁，持锁的集成补验优先用名额 | 已采纳 | 本机全量凑齐名额后才排全量锁，排名额期间不挡集成；持锁的集成补验不排队、先用空闲名额；`integrate` 等锁不设时限。 | 修订 0172、0185 |
 
 ### 国际化

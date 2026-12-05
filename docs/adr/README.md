@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/README.md sha256:b04a3b2b4216 -->
+<!-- translated-from: docs/zh-CN/adr/README.md sha256:2ffa0a330ffa -->
 
 # Architecture decision records (ADR)
 
@@ -297,6 +297,7 @@ Each ADR belongs to exactly one group. The "Relations" column only lists superse
 | [0127](0127-verified-release-artifact-promotion.md) | Promote release artifacts from a successful rehearsal | Accepted | Release artifacts are promoted directly from a successful release rehearsal, with no rebuild at tagging time. | Revises 0121; revised by 0183 |
 | [0129](0129-name-and-logo-policy.md) | The name and logo policy is a separate document, and the source license doesn't change | Accepted | The conditions for using the name and icon are written in a separate policy, and the source code license stays the same. | — |
 | [0130](0130-macos-sparkle-in-app-update.md) | The macOS standalone package uses Sparkle 2 for in-app updates | Accepted | The macOS standalone package uses Sparkle 2 for in-app updates, enabled only after the signing public key is configured. | Revises 0012 |
+| [0188](0188-macos-confirm-cached-updates.md) | Confirm cached macOS updates before installation | Accepted | Download in the background and reserve installation after confirmation. | Revises 0130 |
 | [0137](0137-release-sums-ed25519-signature.md) | Windows in-app updates verify the Ed25519 signature of the release checksums | Accepted | Windows in-app updates first verify the Ed25519 signature of the release checksum file, and don't upgrade if the signature is wrong. | Revises 0012 |
 | [0140](0140-docker-one-click-update-via-watchtower.md) | Docker deployments update in one click from the page through optional Watchtower | Accepted | Docker deployments can optionally add Watchtower to update in one click from the page, and only update when the user clicks. | — |
 | [0147](0147-image-also-published-to-ghcr.md) | The image is also published to ghcr.io | Accepted | The Docker image is published to ghcr.io in addition to Docker Hub. | — |
@@ -316,6 +317,7 @@ Each ADR belongs to exactly one group. The "Relations" column only lists superse
 | [0172](0172-machine-wide-test-slots.md) | The official test entry point queues by machine-wide slots | Accepted | The official test entry point queues by machine-wide slots, 2 at a time by default, with slots taken according to expected load. | Revises 0128; revised by 0185 and 0187 |
 | [0178](0178-one-verification-per-content.md) | Verify the same content only once | Accepted | The same content is verified only once: for ordinary changes, the PR's CI tests are the official proof, and the mainline merge reuses it. | — |
 | [0185](0185-test-slot-reservation-and-backfill.md) | The head of the queue holds machine-wide test slots, and short runs that fit backfill them | Accepted | The head of the queue takes whichever slot frees up and keeps it; a slot it can't use yet is lent only to a 1-slot run expected to finish in time. | Revises 0172; revised by 0187 |
+| [0186](0186-reference-sources-keep-no-third-party-text.md) | Reference sources are registered without storing their text, record licenses, and let authors opt out | Accepted | The repository registers only the hash, revision, license, and notes of reference sources, and their text is cached only in the local data directory; sources whose authors opted out are no longer checked and can't be registered again. | — |
 | [0187](0187-full-suite-lock-after-slots.md) | A local full run gathers its slots before queuing for the full-suite lock, and the integration re-check that holds the lock uses slots first | Accepted | A local full run queues for the full-suite lock only once it has its slots, so it doesn't hold back integrations while queuing; the integration re-check that holds the lock skips the queue and uses free slots first; `integrate` waits for the lock with no limit. | Revises 0172 and 0185 |
 
 ### Internationalization

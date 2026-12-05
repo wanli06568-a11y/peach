@@ -208,6 +208,7 @@ follow = [
 "scripts/windows_webview.cs" = ["tooling", "packaging"]
 "src/peach/menubar.py" = ["sync", "tooling"]
 # Sparkle 更新器由菜单栏持有，打包与发布门槛的测试也直接导入它。
+"src/peach/sparkle_download.py" = ["sync", "tooling", "packaging"]
 "src/peach/sparkle_update.py" = ["sync", "tooling", "packaging"]
 # 托盘子服务与隧道的 cloudflared 共用这份 Job Object；两边的测试都要跑到。
 "src/peach/process_job.py" = ["tooling", "sync"]

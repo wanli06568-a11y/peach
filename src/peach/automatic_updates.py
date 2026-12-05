@@ -13,7 +13,7 @@ from pathlib import Path
 
 from filelock import FileLock, Timeout
 
-from . import distribution, interface_text, release_updates, standalone_update
+from . import distribution, interface_text, release_updates, sparkle_update, standalone_update
 from .fsutil import atomic_write_text
 from .user_messages import UserValueError
 
@@ -65,7 +65,7 @@ class AutomaticUpdates:
             else:
                 data.pop("result")
         data.pop('listing_rule', None)
-        return dict(data, available=self.available, download_available=distribution.in_app_update())
+        return dict(data, available=self.available, download_available=distribution.in_app_update() or sparkle_update.available())
 
     def remember(self, result: dict) -> None:
         """手动检查与后台检查共享最近一次结果。"""
@@ -92,7 +92,7 @@ class AutomaticUpdates:
             raise UserValueError("errors.automaticUpdates.chooseMode")
         if type(hours) is not int or hours not in (6, 24, 168):
             raise UserValueError("errors.automaticUpdates.chooseInterval")
-        if mode == "download" and not distribution.in_app_update():
+        if mode == "download" and not (distribution.in_app_update() or sparkle_update.available()):
             raise UserValueError("errors.automaticUpdates.downloadUnsupported")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with FileLock(str(self.path) + ".lock", timeout=0):

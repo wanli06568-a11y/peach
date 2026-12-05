@@ -530,17 +530,15 @@ jobs:
             # 带上本次运行号绕过公开入口的缓存：取到最新一份，首发时的 404 也不会缓存在裸地址上。
             status="$(curl -sS -o "$feed" -w '%{http_code}' "$PEACH_R2_PUBLIC_BASE/sparkle/macos-$arch.xml?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")"
             case "$status" in
-              200) ;;
+              200)
+                printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .venv/bin/python scripts/sparkle_appcast.py verify-history --appcast "$feed"
+                ;;
               404) rm -f "$feed" ;;
               *) echo "现有 appcast 未取得：HTTP $status"; exit 1 ;;
             esac
             printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | build/sparkle/bin/generate_appcast --ed-key-file - \
               --download-url-prefix "$prefix" --maximum-versions 5 -o "$feed" "$folder"
             .venv/bin/python scripts/sparkle_appcast.py annotate --appcast "$feed" --version "$version"
-            signature="$(.venv/bin/python scripts/sparkle_appcast.py verify --appcast "$feed" --version "$version" \
-              --dmg "$folder/Peach-$version-macos-$arch.dmg" --url-prefix "$prefix" | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["signature"])')"
-            printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | build/sparkle/bin/sign_update --ed-key-file - \
-              --verify "$folder/Peach-$version-macos-$arch.dmg" "$signature"
             if delta="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .venv/bin/python scripts/macos_update_delta.py \
               --appcast "$feed" --dmg "$folder/Peach-$version-macos-$arch.dmg" --tools build/sparkle/bin \
               --version "$version" --arch "$arch" --delta-url-prefix "$prefix")"; then
@@ -548,9 +546,14 @@ jobs:
             else
               echo "::warning::macOS $arch 增量包未通过校验，本版使用完整磁盘映像"
             fi
+            signature="$(.venv/bin/python scripts/sparkle_appcast.py verify --appcast "$feed" --version "$version" \
+              --dmg "$folder/Peach-$version-macos-$arch.dmg" --url-prefix "$prefix" | .venv/bin/python -c 'import json,sys; print(json.load(sys.stdin)["signature"])')"
+            printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | build/sparkle/bin/sign_update --ed-key-file - \
+              --verify "$folder/Peach-$version-macos-$arch.dmg" "$signature"
             feeds+=("$feed")
           done
-          .venv/bin/python scripts/sparkle_appcast.py publish --github-repo "$GH_REPO" --github-tag "$GITHUB_REF_NAME" \
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | .venv/bin/python scripts/sparkle_appcast.py publish \
+            --github-repo "$GH_REPO" --github-tag "$GITHUB_REF_NAME" \
             "${feeds[@]}" "${deltas[@]}"
 
   # 下载镜像：连不上 GitHub 的客户端从 `downloads.peach.video/releases.json` 取更新（`release_updates`）。

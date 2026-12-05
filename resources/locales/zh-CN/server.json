@@ -3800,6 +3800,7 @@
       "internetShortcut": "网址快捷方式",
       "pageArchive": "网页存档",
       "wholeNamePromo": "整个名字都是推广语",
+      "promoCopyCandidate": "文件名和大小与推广附件相同，须核验内容",
       "visualPromotion": "{{total}} 帧中 {{matched}} 帧含推广线索，{{claims}} 帧含推广用语",
       "mostlyPromo": "推广语占了名字主体",
       "promoNeighbours": "同目录另有 {{count}} 个同类推广名",
@@ -5081,6 +5082,9 @@
     },
     "uninstallFailed": "卸载未能启动：{{error}}",
     "sparkle": {
+      "tasksBusy": "任务仍在保存进度，安装已推迟。请稍后重试。",
+      "untrustedFeed": "更新清单未通过签名校验。",
+      "downloadFailed": "更新包下载或签名校验失败。",
       "noMigrationHead": "本机不能迁移账本：{{reason}}；更新源未给出新版本的迁移号，请先在写入端更新并同步",
       "needsMigration": "本机不能迁移账本：{{reason}}；请先在写入端更新并同步",
       "checkFailed": "未能核对账本迁移：{{error}}",

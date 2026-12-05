@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/INSTALL_MACOS.md sha256:0396939ace9c -->
+<!-- translated-from: docs/zh-CN/deploy/INSTALL_MACOS.md sha256:1ddfa5382026 -->
 
 # macOS installer
 
@@ -49,13 +49,9 @@ When you click **Feedback**, browsers that support tab capture ask to share the 
 
 ### In-app updates
 
-**Version and updates** > **Check for updates** in the menu bar:
+Use **Version and updates** > **Check for updates** in the menu bar to check manually. With automatic checks and downloads enabled in Settings, Peach downloads and verifies the update in the background, then prompts you to install. Tasks continue during the download.
 
-1. Downloads the new version for this Mac's architecture and verifies the release signature.
-2. After you confirm, has background tasks save their progress, stops the services Peach started, and quits Peach.
-3. Replaces the app, removes the quarantine flag from the new app, and reopens it.
-
-The **Auto-update** switch and **Check frequency** in Settings are synced to this scheduled check. Peach only checks automatically; it doesn't download and install automatically.
+Choose **Remind Me Later** or quit to keep the downloaded file. **Skip This Version** skips that release in future scheduled checks. When you confirm installation, Peach reserves the update and waits for tasks to save. If they time out, services keep running and you can retry later. Once ready, Sparkle replaces the app and relaunches it.
 
 If [replication between two computers](CONFIGURATION.md#replication-between-two-computers) is on, this Mac is the read-only one, and the new version includes database schema changes that this Mac hasn't applied yet, the in-app update doesn't install. A notification explains that you need to update the computer that does the writing first.
 
