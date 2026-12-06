@@ -58,6 +58,7 @@ metadata = [
     "test_face_models.py", "test_performer*.py", "test_avatar_watermark.py", "test_avatar_picker.py",
     "test_portrait_gaps.py", "test_portrait_artwork.py", "test_r18_machine_translation_repair.py",
     "test_spine_label.py", "test_body_parts.py", "test_cover_repair.py",
+    "test_cover_review.py", "test_cover_source_sweep.py",
     "test_social_avatar_harvest.py", "test_series_localization.py", "test_duplicate_identity_merge.py",
     "test_entity_merge.py", "test_entity_redirect.py", "test_migrations.py", "test_entity_link_install.py",
     "test_studio_site_harvest.py", "test_studio_followup.py", "test_creator_identity_followup.py",
@@ -79,7 +80,7 @@ tooling = [
     "test_onboarding.py", "test_configuration_sources.py", "test_clouddrive_proxy.py",
     "test_folder_picker.py", "test_ledger_backups.py", "test_clear_camera_filename_codes.py",
     "test_check_public_text.py",
-    "test_issue_intake.py", "test_star_history.py", "test_test_history.py",
+    "test_issue_intake.py", "test_issue_lifecycle.py", "test_star_history.py", "test_test_history.py",
     "test_test_environment.py", "test_dependency_policy.py", "test_version_bump.py",
     "test_changelog.py", "test_release_candidate.py", "test_media_build_cache.py",
     "test_restart_windows_tray.py", "test_deploy_windows_tray.py",
@@ -675,5 +676,6 @@ tooling_workflows = [
     ".github/workflows/dockerhub-readme.yml",
     ".github/workflows/star-history.yml",
     ".github/workflows/issue-intake.yml",
+    ".github/workflows/issue-lifecycle.yml",
     ".github/workflows/gitgud-mirror.yml",
 ]
